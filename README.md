@@ -1,0 +1,136 @@
+# Climate Graph Card
+
+A single Home Assistant dashboard card for a thermostat. It combines three
+sections that are often built from separate cards:
+
+- **Header**: current temperature tiles, for example indoor and outdoor.
+- **Graph**: a smooth temperature history graph, drawn by the card itself with
+  no dependency on other graph cards.
+- **Controls**: target temperature and HVAC mode buttons.
+
+The main entity is a `climate.*` entity. The minimum configuration is just that
+entity: the card then graphs the thermostat's `current_temperature` and shows
+the controls. Everything else is optional.
+
+> **Status:** work in progress. The card file and the first release are not
+> published yet.
+
+## Features
+
+- Works with any climate entity. Heat/cool range thermostats show separate low
+  and high controls in `heat_cool` mode.
+- Optional second temperature, such as outdoor, with its own tile and its own
+  line. Each line scales independently, so both fill the graph.
+- Any temperature entity can replace the thermostat's own reading.
+- Line color follows the HVAC mode, then optional single colors or temperature
+  bands. All colors are configurable.
+- Each section can be hidden, and each has its own tap action.
+- Target temperature changes are debounced for one second before a single
+  `climate.set_temperature` call.
+- No external services: history comes from Home Assistant's own history API.
+
+## Installation
+
+### HACS (custom repository)
+
+1. In HACS, add `https://github.com/wmandra/lovelace-climate-graph-card` as a
+   custom repository with the dashboard (frontend) category.
+2. Install **Climate Graph Card** and reload the browser.
+
+### Manual
+
+1. Copy `lovelace-climate-graph-card.js` into your `config/www/` folder.
+2. Add it as a dashboard resource of type *JavaScript module*:
+   `/local/lovelace-climate-graph-card.js`.
+
+## Configuration
+
+Minimal:
+
+```yaml
+type: custom:climate-graph-card
+entity: climate.thermostat
+```
+
+Indoor and outdoor:
+
+```yaml
+type: custom:climate-graph-card
+entity: climate.thermostat
+primary_temperature_entity: sensor.indoor_temperature
+secondary_temperature_entity: sensor.outdoor_temperature
+secondary_temperature_icon_entity: sensor.outdoor_condition
+graph_tap_action:
+  action: navigate
+  navigation_path: energy
+```
+
+### Entities and labels
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `entity` | required | The `climate.*` entity. |
+| `primary_temperature_entity` | thermostat `current_temperature` | Replaces the thermostat's reading for the first tile and line. |
+| `secondary_temperature_entity` | none | Adds a second tile and line. |
+| `primary_name` | `Indoor` | Label under the first temperature. |
+| `secondary_name` | `Outdoor` | Label under the second temperature. |
+| `primary_temperature_icon` | follows HVAC mode | Static `mdi:` icon for the first tile. |
+| `secondary_temperature_icon` | `mdi:thermometer` | Static `mdi:` icon for the second tile. |
+| `primary_temperature_icon_entity` | none | Use this entity's `icon` attribute for the first tile. |
+| `secondary_temperature_icon_entity` | none | Use this entity's `icon` attribute for the second tile. |
+
+### Sections
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `show_header` | `true` | Show the temperature tiles. |
+| `show_graph` | `true` | Show the history graph. |
+| `show_controls` | `true` | Show target temperature and HVAC mode controls. |
+| `hvac_modes` | the entity's modes | List and order of mode buttons, for example `[heat_cool, heat, cool, "off"]`. |
+| `header_tap_action` | `more-info` | Action for the whole header. |
+| `graph_tap_action` | `none` | Action for the whole graph. |
+| `control_tap_action` | `none` | Action for the empty space in the controls section. The buttons keep their own behavior. |
+
+Tap actions use the standard Home Assistant action format (`more-info`,
+`navigate`, `perform-action`, `url`, `toggle`, `none`).
+
+### Graph
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `hours_to_show` | `24` | History window. |
+| `points_per_hour` | `0.5` | Averaging resolution. |
+| `line_width` | `3` | Line width in pixels. |
+| `height` | `100` | Graph height in pixels. |
+| `fill` | `fade` | `fade`, `true` or `false`. |
+| `smoothing` | `true` | Smooth the lines. |
+| `animate` | `true` | Draw-in animation on first render. |
+| `border_radius` | `25px` | Rounding of the graph area. |
+| `update_interval` | `300` | Seconds between history refreshes. |
+| `transparent` | `true` | No card background, shadow or border. |
+
+### Colors
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `mode_colors` | heat `#FF6F22`, cool `#2196F3`, fan_only `#029688` | HVAC mode to color. Used for the first line and the active mode button. |
+| `primary_color` | none | Single color for the first line. |
+| `primary_color_thresholds` | built-in bands | Temperature bands: the first entry whose `below` is greater than the value wins, and an entry without `below` covers the rest. |
+| `secondary_color` | none | Single color for the second line. |
+| `secondary_color_thresholds` | built-in bands | Same, for the second line. |
+
+The first line's color is chosen in this order: the mode color, then
+`primary_color`, then the bands. The second line uses `secondary_color`, then
+its bands. The built-in bands assume Fahrenheit, so set your own thresholds if
+you use Celsius.
+
+```yaml
+primary_color_thresholds:
+  - { below: 55, color: "#B4A5B7" }
+  - { below: 70, color: "#D2E5DE" }
+  - { color: "#E37575" }
+```
+
+## License
+
+[MIT](LICENSE)
