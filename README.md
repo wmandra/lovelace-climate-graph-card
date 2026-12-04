@@ -12,8 +12,8 @@ The main entity is a `climate.*` entity. The minimum configuration is just that
 entity: the card then graphs the thermostat's `current_temperature` and shows
 the controls. Everything else is optional.
 
-> **Status:** work in progress. The card file and the first release are not
-> published yet.
+> **Status:** early release. The card works, but its look is still being tuned
+> against real dashboards, so expect small changes between versions.
 
 ## Features
 
