@@ -41,7 +41,9 @@
 //   hours_to_show: 24
 //   points_per_hour: 0.5
 //   line_width: 3
-//   height: 100
+//   height: 95                  # graph height in viewBox units: the graph keeps a
+//                               #   500:height shape and scales with the card width
+//   separate_axes: false        # true scales each line to the full graph height
 //   fill: fade                  # fade | true | false
 //   smoothing: true
 //   animate: true
@@ -62,7 +64,8 @@
 //
 // Primary line color: mode color, then primary_color, then thresholds (the
 // built-in indoor bands). Secondary line: secondary_color, then thresholds
-// (the built-in outdoor bands). The two lines scale independently.
+// (the built-in outdoor bands). Both lines share one scale unless separate_axes
+// is set.
 
 const INDOOR_BANDS = [
   [55, "#B4A5B7"], [60, "#DBC9DE"], [66, "#ACDCF6"], [71, "#D2E5DE"],
@@ -165,7 +168,8 @@ class ClimateGraphCard extends HTMLElement {
       hours_to_show: 24,
       points_per_hour: 0.5,
       line_width: 3,
-      height: 100,
+      height: 95,
+      separate_axes: false,
       fill: "fade",
       smoothing: true,
       animate: true,
@@ -189,12 +193,12 @@ class ClimateGraphCard extends HTMLElement {
 
   getCardSize() {
     const c = this._config;
-    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 50)) : 0) + (c.show_controls ? 1 : 0) || 1;
+    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0) || 1;
   }
 
   getGridOptions() {
     const c = this._config;
-    const rows = (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 56)) : 0) + (c.show_controls ? 1 : 0);
+    const rows = (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0);
     return { columns: 12, rows: Math.max(1, rows) };
   }
 
@@ -219,37 +223,39 @@ class ClimateGraphCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host{display:block}
-        ha-card{${chrome}overflow:hidden;display:flex;flex-direction:column;gap:4px}
+        ha-card{${chrome}overflow:hidden;display:flex;flex-direction:column;gap:0}
         button{font:inherit;color:inherit;border:none;margin:0;padding:0;cursor:pointer;background:none;
           -webkit-tap-highlight-color:transparent}
         button:disabled{cursor:default;opacity:.4}
         .header{display:grid;gap:8px}
-        .tile{display:flex;align-items:center;gap:12px;padding:12px;min-width:0}
+        .tile{display:flex;align-items:center;gap:10px;padding:12px;min-width:0}
         .header.tap,.controls.tap{cursor:pointer}
         .shape{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;
-          justify-content:center;background:rgba(var(--rgb-primary-text-color,255,255,255),.05);
-          --mdc-icon-size:20px;color:rgb(var(--rgb-primary-text-color,255,255,255))}
+          justify-content:center;
+          --mdc-icon-size:24px;color:rgb(var(--rgb-disabled,189,189,189))}
         .info{min-width:0;display:flex;flex-direction:column}
-        .p{font-size:14px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+        .p{font-size:14px;font-weight:500;letter-spacing:.1px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
           color:var(--primary-text-color)}
-        .s{font-size:12px;font-weight:400;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+        .s{font-size:12px;font-weight:400;letter-spacing:.4px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
           color:var(--secondary-text-color)}
         .graph{border-radius:${esc(c.border_radius)};overflow:hidden}
         .graph.tap{cursor:pointer}
-        svg{display:block;width:100%;height:${c.height}px}
+        .header:not(:last-child){margin-bottom:12px}
+        .graph:not(:last-child){margin-bottom:10px}
+        svg{display:block;width:100%;height:auto;aspect-ratio:500 / ${c.height}}
         .line{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
         .area{stroke:none}
         svg.anim{animation:reveal 1s ease-out}
         @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
         @media (prefers-reduced-motion:reduce){svg.anim{animation:none}}
-        .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 12px 12px}
-        .temp,.modes{display:flex;align-items:center;gap:8px;height:42px;min-width:0}
-        .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:42px;min-width:0;
+        .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:29px;padding:0 10px 12px}
+        .temp,.modes{display:flex;align-items:center;gap:10px;height:36px;min-width:0}
+        .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:36px;min-width:0;
           border-radius:12px;background:rgba(var(--rgb-primary-text-color,255,255,255),.05);overflow:hidden}
-        .grp button{flex:none;width:36px;height:42px;display:flex;align-items:center;justify-content:center;
+        .grp button{flex:none;width:38px;height:36px;display:flex;align-items:center;justify-content:center;
           --mdc-icon-size:18px;color:var(--primary-text-color)}
-        .val{flex:1;text-align:center;font-size:14px;font-weight:500;white-space:nowrap;color:var(--c,var(--primary-text-color))}
-        .modes button{flex:1;min-width:0;height:42px;border-radius:12px;display:flex;align-items:center;
+        .val{flex:1;text-align:center;font-size:15px;font-weight:500;white-space:nowrap;color:var(--primary-text-color)}
+        .modes button{flex:1;min-width:0;height:36px;border-radius:12px;display:flex;align-items:center;
           justify-content:center;--mdc-icon-size:20px;color:var(--primary-text-color);
           background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
         .modes button.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
@@ -602,15 +608,18 @@ class ClimateGraphCard extends HTMLElement {
     const pad = c.line_width / 2 + 1;
     const data = this._defs().map((d) => ({ d, v: this._points(d) }));
     const bounds = {};
-    for (const role of ["primary", "secondary"]) {
-      const g = data.find((x) => x.d.role === role && x.v.length);
-      if (g) bounds[role] = [Math.min(...g.v), Math.max(...g.v)];
+    const drawn = data.filter((x) => x.v.length);
+    if (c.separate_axes) {
+      drawn.forEach((x) => (bounds[x.d.role] = [Math.min(...x.v), Math.max(...x.v)]));
+    } else if (drawn.length) {
+      const all = drawn.flatMap((x) => x.v);
+      bounds.all = [Math.min(...all), Math.max(...all)];
     }
     let defs = "";
     let body = "";
     data.forEach(({ d, v }, i) => {
       if (!v.length) return;
-      const [lo, hi] = bounds[d.role];
+      const [lo, hi] = bounds[c.separate_axes ? d.role : "all"];
       const rng = hi - lo;
       const pts = v.map((val, k) => {
         const f = rng > 0 ? (val - lo) / rng : 0.5;

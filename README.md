@@ -20,7 +20,8 @@ the controls. Everything else is optional.
 - Works with any climate entity. Heat/cool range thermostats show separate low
   and high controls in `heat_cool` mode.
 - Optional second temperature, such as outdoor, with its own tile and its own
-  line. Each line scales independently, so both fill the graph.
+  line. Both lines share one scale by default, so the gap between them is
+  visible. Set `separate_axes: true` to stretch each line to the full height.
 - Any temperature entity can replace the thermostat's own reading.
 - Line color follows the HVAC mode, then optional single colors or temperature
   bands. All colors are configurable.
@@ -101,7 +102,8 @@ Tap actions use the standard Home Assistant action format (`more-info`,
 | `hours_to_show` | `24` | History window. |
 | `points_per_hour` | `0.5` | Averaging resolution. |
 | `line_width` | `3` | Line width in pixels. |
-| `height` | `100` | Graph height in pixels. |
+| `height` | `95` | Graph height in viewBox units. The graph keeps a 500:`height` shape and scales with the card width, so 95 is about 78 px on a 413 px wide card. |
+| `separate_axes` | `false` | Scale each line to the full graph height instead of sharing one scale. |
 | `fill` | `fade` | `fade`, `true` or `false`. |
 | `smoothing` | `true` | Smooth the lines. |
 | `animate` | `true` | Draw-in animation on first render. |

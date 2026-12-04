@@ -25,7 +25,7 @@ EVALUATE = """async()=>{
           const S=(s,a={})=>({state:String(s),attributes:a});
           const hist=(base,amp,ph,attr)=>{const r=[];for(let i=0;i<=96;i++){const t=now-24*3600e3+i*900e3;const v=(base+amp*Math.sin(i/96*6.28+ph)).toFixed(1);r.push(attr?{s:'heat',a:{current_temperature:+v},lu:t/1000}:{s:v,lu:t/1000})}return r};
           const hass={config:{unit_system:{temperature:'°F'}},states:{'climate.main':S('heat',attrs),'sensor.in':S(71.2,{unit_of_measurement:'°F'}),'sensor.out':S(41.3,{unit_of_measurement:'°F'}),'sensor.cond':S('x',{icon:'mdi:weather-cloudy'})},
-            callWS:async(m)=>{calls.push(m);const o={};for(const id of m.entity_ids){o[id]=id==='climate.main'?hist(69,2,0,true):id==='sensor.in'?hist(70,2,0):hist(45,8,1)}return o},
+            callWS:async(m)=>{calls.push(m);const o={};for(const id of m.entity_ids){o[id]=id==='climate.main'?hist(69,2,0,true):id==='sensor.in'?hist(70,2,0):id==='sensor.in2'?hist(72,0,0):hist(45,8,1)}return o},
             callService:(d,s,x)=>svc.push([d,s,x])};
           const A=document.getElementById('a'),B=document.getElementById('b'),C=document.getElementById('c'),D=document.getElementById('d');
           A.setConfig({entity:'climate.main'});
@@ -69,6 +69,10 @@ EVALUATE = """async()=>{
           for(const bad of [{}, {entity:'light.x'}]) { try{A.setConfig(bad);out.bad=(out.bad||[]).concat('no error')}catch(e){out.bad=(out.bad||[]).concat(e.message)} }
           A.setConfig({entity:'climate.main'}); A.hass=hass;
           await new Promise(r=>setTimeout(r,1400));
+          // shared scale (default) versus separate axes
+          const mkcard=async(cfg)=>{const x=document.createElement('climate-graph-card');document.body.appendChild(x);x.setConfig(cfg);x.hass=hass;await new Promise(r=>setTimeout(r,600));const d=x.shadowRoot.querySelector('.line').getAttribute('d');return parseFloat(d.split(',')[1])};
+          out.axis_shared=await mkcard({entity:'climate.main',primary_temperature_entity:'sensor.in2',secondary_temperature_entity:'sensor.out'});
+          out.axis_separate=await mkcard({entity:'climate.main',primary_temperature_entity:'sensor.in2',secondary_temperature_entity:'sensor.out',separate_axes:true});
           return out}"""
 
 
@@ -109,6 +113,11 @@ def check(res, errs):
     eq("cursor classes", res["cursor"], [False, False])
     eq("show_graph false", res["alias"], 0)
     eq("config errors", res["bad"], ["entity is required and must be a climate entity"] * 2)
+    # The flat 72 line sits at the top of a shared scale, mid-height on its own.
+    if not res["axis_shared"] < 10:
+        failures.append(f"shared axis: flat line at y={res['axis_shared']}, want near the top")
+    if not 40 < res["axis_separate"] < 55:
+        failures.append(f"separate axes: flat line at y={res['axis_separate']}, want mid-height")
     eq("page errors", errs, [])
     return failures
 
