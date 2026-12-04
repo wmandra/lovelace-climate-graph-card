@@ -107,6 +107,7 @@ Tap actions use the standard Home Assistant action format (`more-info`,
 | `fill` | `fade` | `fade`, `true` or `false`. |
 | `smoothing` | `true` | Smooth the lines. |
 | `animate` | `true` | Draw-in animation on first render. |
+| `animation_duration` | `1` | Seconds per line. The primary line draws first, then the secondary. |
 | `border_radius` | `0 0 25px 25px` | CSS `border-radius` of the graph area. The default keeps the top square so the graph joins the header, and rounds the bottom. |
 | `update_interval` | `300` | Seconds between history refreshes. |
 | `transparent` | `true` | No card background, shadow or border. |

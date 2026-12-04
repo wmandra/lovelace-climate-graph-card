@@ -74,6 +74,10 @@ EVALUATE = """async()=>{
           out.axis_shared=await mkcard({entity:'climate.main',primary_temperature_entity:'sensor.in2',secondary_temperature_entity:'sensor.out'});
           out.axis_separate=await mkcard({entity:'climate.main',primary_temperature_entity:'sensor.in2',secondary_temperature_entity:'sensor.out',separate_axes:true});
           const gs=getComputedStyle(A.shadowRoot.querySelector('.graph')); out.radius=[gs.borderTopLeftRadius,gs.borderTopRightRadius,gs.borderBottomLeftRadius,gs.borderBottomRightRadius];
+          const mkAnim=async(cfg)=>{const x=document.createElement('climate-graph-card');document.body.appendChild(x);x.setConfig(cfg);x.hass=hass;await new Promise(r=>setTimeout(r,500));return [...x.shadowRoot.querySelectorAll('clipPath rect')].map(a=>a.getAttribute('data-delay'))};
+          out.anim=await mkAnim({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out'});
+          out.anim_off=await mkAnim({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out',animate:false});
+          out.anim_slow=await mkAnim({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out',animation_duration:2});
           return out}"""
 
 
@@ -120,6 +124,9 @@ def check(res, errs):
     if not 40 < res["axis_separate"] < 55:
         failures.append(f"separate axes: flat line at y={res['axis_separate']}, want mid-height")
     eq("graph corners: square top, rounded bottom", res["radius"], ["0px", "0px", "25px", "25px"])
+    eq("lines animate one after the other", res["anim"], ["0", "1"])
+    eq("no animation when disabled", res["anim_off"], [])
+    eq("animation duration", res["anim_slow"], ["0", "2"])
     eq("page errors", errs, [])
     return failures
 

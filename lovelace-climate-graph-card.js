@@ -46,7 +46,8 @@
 //   separate_axes: false        # true scales each line to the full graph height
 //   fill: fade                  # fade | true | false
 //   smoothing: true
-//   animate: true
+//   animate: true               # draw-in on first render, primary line first
+//   animation_duration: 1       # seconds per line
 //   border_radius: 0 0 25px 25px  # CSS radius of the graph area: square top (it
 //                                 #   joins the header), rounded bottom
 //   update_interval: 300        # seconds between history refreshes
@@ -166,6 +167,7 @@ class ClimateGraphCard extends HTMLElement {
       transparent: true,
       border_radius: "0 0 25px 25px",
       update_interval: 300,
+      animation_duration: 1,
       ...config,
       mode_colors: { ...MODE_COLORS, ...(config.mode_colors || {}) },
       _pBands: bands(config.primary_color_thresholds, INDOOR_BANDS, config.primary_color),
@@ -235,9 +237,6 @@ class ClimateGraphCard extends HTMLElement {
         svg{display:block;width:100%;height:auto;aspect-ratio:500 / ${c.height}}
         .line{fill:none;stroke-linecap:round;stroke-linejoin:round}
         .area{stroke:none}
-        svg.anim{animation:reveal 1s ease-out}
-        @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-        @media (prefers-reduced-motion:reduce){svg.anim{animation:none}}
         .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:29px;padding:0 10px 12px}
         .temp,.modes{display:flex;align-items:center;gap:10px;height:36px;min-width:0}
         .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:36px;min-width:0;
@@ -560,13 +559,31 @@ class ClimateGraphCard extends HTMLElement {
   _points(def) {
     const c = this._config;
     const ev = this._hist[def.entity + "|" + (def.attr || "")] || [];
-    const cur = this._value(def);
     const n = Math.max(2, Math.ceil(c.hours_to_show * c.points_per_hour));
     const span = (this._end - this._start) / n;
     const vals = [];
     for (let i = 0; i < n; i++) vals.push(this._avg(ev, this._start + i * span, this._start + (i + 1) * span));
-    if (Number.isFinite(cur)) vals[n - 1] = cur;
     return vals.filter(Number.isFinite).length >= 2 ? vals : [];
+  }
+
+  // Left-to-right reveal, one line after the other (ease-out), driven from JS so
+  // it behaves the same in every browser.
+  _reveal(rects, width, dur) {
+    const start = performance.now();
+    const step = (now) => {
+      let more = false;
+      rects.forEach((r) => {
+        const t = Math.min(1, Math.max(0, (now - start - Number(r.dataset.delay) * 1000) / (dur * 1000)));
+        r.setAttribute("width", width * (1 - (1 - t) * (1 - t)));
+        if (t < 1) more = true;
+      });
+      if (more) this._raf = requestAnimationFrame(step);
+    };
+    this._raf = requestAnimationFrame(step);
+  }
+
+  disconnectedCallback() {
+    cancelAnimationFrame(this._raf);
   }
 
   _lineColor(def) {
@@ -593,6 +610,7 @@ class ClimateGraphCard extends HTMLElement {
     const c = this._config;
     if (!c.show_graph || !this._svg || this._end === undefined) return;
     this._drawn = true;
+    cancelAnimationFrame(this._raf);
     const H = c.height;
     const W = 500;
     const pad = c.line_width / 2 + 1;
@@ -607,8 +625,13 @@ class ClimateGraphCard extends HTMLElement {
     }
     let defs = "";
     let body = "";
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animate = c.animate && !this._animated && !reduced;
+    const dur = Number(c.animation_duration) || 1;
+    let order = 0;
     data.forEach(({ d, v }, i) => {
       if (!v.length) return;
+      let shapes = "";
       const [lo, hi] = bounds[c.separate_axes ? d.role : "all"];
       const rng = hi - lo;
       const pts = v.map((val, k) => {
@@ -623,14 +646,24 @@ class ClimateGraphCard extends HTMLElement {
         defs += `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}">
           <stop offset="0" stop-color="${color}" stop-opacity="${fade ? 0.4 : 0.15}"/>
           <stop offset="1" stop-color="${color}" stop-opacity="${fade ? 0 : 0.15}"/></linearGradient>`;
-        body += `<path class="area" fill="url(#${gid})" d="${line} L${W},${H} L0,${H} Z"/>`;
+        shapes += `<path class="area" fill="url(#${gid})" d="${line} L${W},${H} L0,${H} Z"/>`;
       }
-      body += `<path class="line" stroke="${color}" stroke-width="${c.line_width}" d="${line}"/>`;
+      shapes += `<path class="line" stroke="${color}" stroke-width="${c.line_width}" d="${line}"/>`;
+      if (animate) {
+        // Left-to-right reveal; each line starts when the previous one is done.
+        const cid = `c${this._uid}${i}`;
+        defs += `<clipPath id="${cid}"><rect x="0" y="0" width="0" height="${H}"
+          data-delay="${order * dur}"/></clipPath>`;
+        body += `<g clip-path="url(#${cid})">${shapes}</g>`;
+        order += 1;
+      } else {
+        body += shapes;
+      }
     });
     this._svg.innerHTML = `<defs>${defs}</defs>${body}`;
-    if (!this._animated && c.animate && body) {
+    if (animate && body) {
       this._animated = true;
-      this._svg.classList.add("anim");
+      this._reveal([...this._svg.querySelectorAll("clipPath rect")], W, dur);
     }
   }
 
