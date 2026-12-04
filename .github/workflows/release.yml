@@ -1,9 +1,16 @@
 name: Release
 
+# Run it from the Actions tab (enter a tag such as v0.1.1) or push a tag that
+# starts with "v". Either way the card file is attached to the GitHub release.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, for example v0.1.1"
+        required: true
 
 permissions:
   contents: write
@@ -13,9 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create release with the card attached
+      - name: Create the release, or attach the card to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$GITHUB_REF_NAME" lovelace-climate-graph-card.js \
-            --title "$GITHUB_REF_NAME" --generate-notes
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" lovelace-climate-graph-card.js --clobber
+          else
+            gh release create "$TAG" lovelace-climate-graph-card.js \
+              --title "$TAG" --generate-notes --target "$GITHUB_SHA"
+          fi
