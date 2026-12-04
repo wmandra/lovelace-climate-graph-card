@@ -87,6 +87,8 @@ graph_tap_action:
 | `show_header` | `true` | Show the temperature tiles. |
 | `show_graph` | `true` | Show the history graph. |
 | `show_controls` | `true` | Show target temperature and HVAC mode controls. |
+| `show_state` | `false` | Show the climate entity's state (Heat, Off, ...) in the first tile, in the same style as the label. It goes under the label, or directly under the temperature when the label is empty (`primary_name: ''`). |
+| `show_temperature_control` | `true` | Show the target temperature buttons. Set to `false` to keep only the HVAC mode buttons, which then use the full width. |
 | `hvac_modes` | the entity's modes | List and order of mode buttons, for example `[heat_cool, heat, cool, "off"]`. |
 | `header_tap_action` | `more-info` | Action for the whole header. |
 | `graph_tap_action` | `none` | Action for the whole graph. |

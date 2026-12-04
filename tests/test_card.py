@@ -80,8 +80,50 @@ EVALUATE = """async()=>{
           out.anim_slow=await mkAnim({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out',animation_duration:2});
           return out}"""
 
+EVALUATE2 = """async()=>{
+  const S=(s,a={})=>({state:String(s),attributes:a});
+  const attrs={hvac_modes:['off','heat','cool','heat_cool'],min_temp:50,max_temp:90,current_temperature:69,temperature:69,supported_features:1};
+  const svc=[];
+  const hass={config:{unit_system:{temperature:'\u00b0F'}},states:{'climate.main':S('heat',attrs),'sensor.out':S(41.3,{unit_of_measurement:'\u00b0F'})},
+    callWS:async(m)=>{const o={};for(const id of m.entity_ids)o[id]=[];return o},callService:(d,s,x)=>svc.push([d,s,x])};
+  const mk=async(cfg,h=hass)=>{const x=document.createElement('climate-graph-card');document.body.appendChild(x);x.setConfig(cfg);x.hass=h;await new Promise(r=>setTimeout(r,150));return x};
+  const q=(e,s)=>[...e.shadowRoot.querySelectorAll(s)];
+  const out={};
 
-def check(res, errs):
+  let e=await mk({entity:'climate.main'});
+  out.default_state=q(e,'.st').length;
+  out.default_empty_name_shown=getComputedStyle((await mk({entity:'climate.main',primary_name:'',show_graph:false})).shadowRoot.querySelector('.n')).display!=='none';
+  out.default_temp_control=[q(e,'.temp').length,getComputedStyle(e.shadowRoot.querySelector('.controls')).gridTemplateColumns.split(' ').length];
+
+  e=await mk({entity:'climate.main',show_state:true});
+  const info=e.shadowRoot.querySelector('.info');
+  out.state={order:[...info.children].map(c=>c.className),n:q(e,'.n')[0].textContent,st:q(e,'.st')[0].textContent};
+  e.hass={...hass,states:{...hass.states,'climate.main':S('heat_cool',attrs)}};out.heat_cool=q(e,'.st')[0].textContent;
+  e.hass={...hass,states:{...hass.states,'climate.main':S('off',attrs)}};out.off=q(e,'.st')[0].textContent;
+  e.hass={...hass,states:{...hass.states,'climate.main':S('unavailable',{})}};out.unavailable=q(e,'.st')[0].textContent;
+  e.hass={...hass,states:{}};out.missing=q(e,'.st')[0].textContent;
+
+  e=await mk({entity:'climate.main',show_state:true,primary_name:''});
+  out.empty_name={nameHidden:getComputedStyle(q(e,'.n')[0]).display==='none',st:q(e,'.st')[0].textContent,
+    stBelowTemp:q(e,'.info')[0].getBoundingClientRect().height};
+
+  e=await mk({entity:'climate.main',show_state:true,secondary_temperature_entity:'sensor.out'});
+  out.two_tiles_state=q(e,'.tile').map(t=>t.querySelectorAll('.st').length);
+
+  e=await mk({entity:'climate.main',show_state:true},{...hass,formatEntityState:x=>'Heating '+x.state});
+  out.formatter=q(e,'.st')[0].textContent;
+
+  e=await mk({entity:'climate.main',show_temperature_control:false,hvac_modes:['heat','off']});
+  out.no_temp={temp:q(e,'.temp').length,vals:q(e,'.val').length,modes:q(e,'.modes button').map(b=>b.dataset.mode),
+    columns:getComputedStyle(e.shadowRoot.querySelector('.controls')).gridTemplateColumns.split(' ').length};
+  q(e,'.modes button')[1].click();out.no_temp_call=svc[svc.length-1];
+  e.hass={...hass,states:{...hass.states,'climate.main':S('unavailable',{})}};out.no_temp_unavailable=q(e,'.modes button').every(b=>b.disabled);
+  e.hass={...hass,states:{}};out.no_temp_missing=q(e,'.modes button').length;
+  out.form=customElements.get('climate-graph-card').getConfigForm().schema.find(s=>s.type==='grid').schema.map(f=>f.name);
+  return out}"""
+
+
+def check(res, errs, res2):
     failures = []
 
     def eq(name, got, want):
@@ -128,6 +170,20 @@ def check(res, errs):
     eq("no animation when disabled", res["anim_off"], [])
     eq("animation duration", res["anim_slow"], ["0", "2"])
     eq("page errors", errs, [])
+    eq("show_state is off by default", res2["default_state"], 0)
+    eq("empty name keeps its line without show_state", res2["default_empty_name_shown"], True)
+    eq("temperature control on by default", res2["default_temp_control"], [1, 2])
+    eq("state sits after temperature and name", res2["state"], {"order": ["p", "s n", "s st"], "n": "Indoor", "st": "Heat"})
+    eq("state text from the raw state", [res2["heat_cool"], res2["off"], res2["unavailable"]], ["Heat cool", "Off", "Unavailable"])
+    eq("state with no entity", res2["missing"], "")
+    eq("empty name gives way to the state", [res2["empty_name"]["nameHidden"], res2["empty_name"]["st"]], [True, "Heat"])
+    eq("state only on the first tile", res2["two_tiles_state"], [1, 0])
+    eq("state uses Home Assistant's formatter", res2["formatter"], "Heating heat")
+    eq("no temperature control", [res2["no_temp"]["temp"], res2["no_temp"]["vals"], res2["no_temp"]["modes"], res2["no_temp"]["columns"]], [0, 0, ["heat", "off"], 1])
+    eq("mode buttons still work", res2["no_temp_call"], ["climate", "set_hvac_mode", {"entity_id": "climate.main", "hvac_mode": "off"}])
+    eq("mode buttons disabled when unavailable", res2["no_temp_unavailable"], True)
+    eq("no temperature control, entity missing: renders empty without error", res2["no_temp_missing"], 0)
+    eq("editor has the new switches", res2["form"], ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control"])
     return failures
 
 
@@ -142,8 +198,9 @@ async def main():
         await page.goto("http://x.test/")
         await page.add_script_tag(content=JS)
         res = await page.evaluate(EVALUATE)
+        res2 = await page.evaluate(EVALUATE2)
         await browser.close()
-    failures = check(res, errs)
+    failures = check(res, errs, res2)
     for f in failures:
         print("FAIL", f)
     print("OK" if not failures else f"{len(failures)} failure(s)")

@@ -29,6 +29,12 @@
 //   show_header: true                          # each section can be hidden
 //   show_graph: true
 //   show_controls: true
+//   show_state: false                          # header: the climate entity's
+//                                              #   state (Heat, Off...) under the
+//                                              #   first temperature's label
+//   show_temperature_control: true             # controls: the target temperature
+//                                              #   buttons; false keeps only the
+//                                              #   mode buttons
 //   hvac_modes: [heat_cool, heat, cool, 'off'] # buttons; default: the entity's
 //                                              #   own modes
 //   header_tap_action / graph_tap_action / control_tap_action:
@@ -154,6 +160,8 @@ class ClimateGraphCard extends HTMLElement {
       show_header: true,
       show_graph: true,
       show_controls: true,
+      show_state: false,
+      show_temperature_control: true,
       primary_name: "Indoor",
       secondary_name: "Outdoor",
       hours_to_show: 24,
@@ -204,13 +212,15 @@ class ClimateGraphCard extends HTMLElement {
     const chrome = c.transparent ? "background:transparent;box-shadow:none;border:none;" : "";
     const header = c.show_header
       ? `<div class="header" style="grid-template-columns:repeat(${this._two() ? 2 : 1},minmax(0,1fr))">
-           ${this._tile("primary")}${this._two() ? this._tile("secondary") : ""}</div>`
+           ${this._tile("primary", c.show_state)}${this._two() ? this._tile("secondary") : ""}</div>`
       : "";
     const graph = c.show_graph
       ? `<div class="graph"><svg viewBox="0 0 500 ${c.height}" preserveAspectRatio="none" role="img"></svg></div>`
       : "";
     const controls = c.show_controls
-      ? `<div class="controls"><div class="temp"></div><div class="modes"></div></div>`
+      ? `<div class="controls${c.show_temperature_control ? "" : " modes-only"}">${
+          c.show_temperature_control ? '<div class="temp"></div>' : ""
+        }<div class="modes"></div></div>`
       : "";
     this.shadowRoot.innerHTML = `
       <style>
@@ -230,6 +240,7 @@ class ClimateGraphCard extends HTMLElement {
           color:var(--primary-text-color)}
         .s{font-size:12px;font-weight:400;letter-spacing:.4px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
           color:var(--secondary-text-color)}
+        .has-state .n:empty{display:none}
         .graph{border-radius:${esc(c.border_radius)};overflow:hidden}
         .graph.tap{cursor:pointer}
         .header:not(:last-child){margin-bottom:17px}
@@ -238,6 +249,7 @@ class ClimateGraphCard extends HTMLElement {
         .line{fill:none;stroke-linecap:round;stroke-linejoin:round}
         .area{stroke:none}
         .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:29px;padding:0 10px 12px}
+        .controls.modes-only{grid-template-columns:minmax(0,1fr)}
         .temp,.modes{display:flex;align-items:center;gap:10px;height:36px;min-width:0}
         .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:36px;min-width:0;
           border-radius:12px;background:rgba(var(--rgb-primary-text-color,255,255,255),.05);overflow:hidden}
@@ -276,9 +288,9 @@ class ClimateGraphCard extends HTMLElement {
     if (modes) modes.addEventListener("click", (e) => this._modeClick(e));
   }
 
-  _tile(role) {
-    return `<div class="tile" data-role="${role}"><div class="shape"><ha-icon></ha-icon></div>
-      <div class="info"><div class="p"></div><div class="s"></div></div></div>`;
+  _tile(role, withState) {
+    return `<div class="tile${withState ? " has-state" : ""}" data-role="${role}"><div class="shape"><ha-icon></ha-icon></div>
+      <div class="info"><div class="p"></div><div class="s n"></div>${withState ? '<div class="s st"></div>' : ""}</div></div>`;
   }
 
   // ----------------------------------------------------------------- actions
@@ -434,9 +446,25 @@ class ClimateGraphCard extends HTMLElement {
       const r = rows[i];
       if (!r) return;
       el.querySelector(".p").textContent = r.p;
-      el.querySelector(".s").textContent = r.s;
+      el.querySelector(".n").textContent = r.s;
+      const st = el.querySelector(".st");
+      if (st) st.textContent = this._stateText(clim);
       el.querySelector("ha-icon").setAttribute("icon", r.icon);
     });
+  }
+
+  _stateText(clim) {
+    if (!clim) return "";
+    const h = this._hass;
+    if (typeof h.formatEntityState === "function") {
+      try {
+        return h.formatEntityState(clim);
+      } catch (e) {
+        // fall through to the raw state
+      }
+    }
+    const raw = String(clim.state).replace(/_/g, " ");
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
 
   // ---------------------------------------------------------------- controls
@@ -451,7 +479,7 @@ class ClimateGraphCard extends HTMLElement {
     const temp = this.shadowRoot.querySelector(".temp");
     const modes = this.shadowRoot.querySelector(".modes");
     if (!clim) {
-      temp.innerHTML = "";
+      if (temp) temp.innerHTML = "";
       modes.innerHTML = "";
       return;
     }
@@ -461,7 +489,7 @@ class ClimateGraphCard extends HTMLElement {
     const tgt = { ...this._targets(clim), ...(this._pending || {}) };
     const unitless = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "—");
     let html = "";
-    if (feat & (SUPPORT_TARGET | SUPPORT_RANGE) || Object.values(tgt).some(Number.isFinite)) {
+    if (temp && (feat & (SUPPORT_TARGET | SUPPORT_RANGE) || Object.values(tgt).some(Number.isFinite))) {
       const grp = (which, color) => {
         const v = tgt[which];
         const dis = off || !Number.isFinite(v) ? "disabled" : "";
@@ -475,7 +503,7 @@ class ClimateGraphCard extends HTMLElement {
           ? grp("temp", this._modeColor(clim.state))
           : grp("low", this._modeColor("heat")) + grp("high", this._modeColor("cool"));
     }
-    if (temp.innerHTML !== html) temp.innerHTML = html;
+    if (temp && temp.innerHTML !== html) temp.innerHTML = html;
     const supported = Array.isArray(a.hvac_modes) ? a.hvac_modes : [];
     const list = c.hvac_modes
       ? c.hvac_modes
@@ -683,6 +711,8 @@ class ClimateGraphCard extends HTMLElement {
             { name: "show_header", selector: { boolean: {} } },
             { name: "show_graph", selector: { boolean: {} } },
             { name: "show_controls", selector: { boolean: {} } },
+            { name: "show_state", selector: { boolean: {} } },
+            { name: "show_temperature_control", selector: { boolean: {} } },
           ],
         },
         { name: "hours_to_show", selector: { number: { min: 1, max: 168, mode: "box" } } },
