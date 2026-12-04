@@ -40,7 +40,7 @@
 //   Graph:
 //   hours_to_show: 24
 //   points_per_hour: 0.5
-//   line_width: 3
+//   line_width: 3               # in viewBox units: scales with the card width
 //   height: 95                  # graph height in viewBox units: the graph keeps a
 //                               #   500:height shape and scales with the card width
 //   separate_axes: false        # true scales each line to the full graph height
@@ -96,36 +96,25 @@ const toBands = (a) => a.map(([below, color]) => ({ below, color }));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const num = (v) => (v === null || v === undefined || v === "" ? NaN : parseFloat(v));
 
-// Monotone cubic path (no overshoot between points).
-function splinePath(p) {
-  const n = p.length;
-  if (n === 0) return "";
-  if (n === 1) return `M${p[0][0]},${p[0][1]}`;
-  const s = [];
-  for (let i = 0; i < n - 1; i++) s.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
-  const t = new Array(n);
-  t[0] = s[0];
-  t[n - 1] = s[n - 2];
-  for (let i = 1; i < n - 1; i++) t[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2;
-  for (let i = 0; i < n - 1; i++) {
-    if (s[i] === 0) {
-      t[i] = 0;
-      t[i + 1] = 0;
-      continue;
-    }
-    const a = t[i] / s[i];
-    const b = t[i + 1] / s[i];
-    const h = a * a + b * b;
-    if (h > 9) {
-      const k = 3 / Math.sqrt(h);
-      t[i] = k * a * s[i];
-      t[i + 1] = k * b * s[i];
-    }
-  }
+// Smooth path: each point gets control points along the line through its
+// neighbours (smoothing 0.2). Peaks and dips stay rounded instead of flattening.
+// Control points are kept inside [lo, hi] so the curve is never clipped.
+function splinePath(p, lo, hi) {
+  const SMOOTH = 0.2;
+  const control = (cur, prev, next, reverse) => {
+    const a = prev || cur;
+    const b = next || cur;
+    const angle = Math.atan2(b[1] - a[1], b[0] - a[0]) + (reverse ? Math.PI : 0);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * SMOOTH;
+    const y = cur[1] + Math.sin(angle) * len;
+    return [cur[0] + Math.cos(angle) * len, Math.min(hi, Math.max(lo, y))];
+  };
+  if (!p.length) return "";
   let d = `M${p[0][0]},${p[0][1]}`;
-  for (let i = 0; i < n - 1; i++) {
-    const dx = (p[i + 1][0] - p[i][0]) / 3;
-    d += ` C${p[i][0] + dx},${p[i][1] + t[i] * dx} ${p[i + 1][0] - dx},${p[i + 1][1] - t[i + 1] * dx} ${p[i + 1][0]},${p[i + 1][1]}`;
+  for (let i = 1; i < p.length; i++) {
+    const c1 = control(p[i - 1], p[i - 2], p[i]);
+    const c2 = control(p[i], p[i - 1], p[i + 1], true);
+    d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p[i][0]},${p[i][1]}`;
   }
   return d;
 }
@@ -244,7 +233,7 @@ class ClimateGraphCard extends HTMLElement {
         .header:not(:last-child){margin-bottom:17px}
         .graph:not(:last-child){margin-bottom:8.5px}
         svg{display:block;width:100%;height:auto;aspect-ratio:500 / ${c.height}}
-        .line{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+        .line{fill:none;stroke-linecap:round;stroke-linejoin:round}
         .area{stroke:none}
         svg.anim{animation:reveal 1s ease-out}
         @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
@@ -627,12 +616,12 @@ class ClimateGraphCard extends HTMLElement {
         return [(k / (v.length - 1)) * W, pad + (1 - f) * (H - 2 * pad)];
       });
       const color = this._lineColor(d);
-      const line = c.smoothing ? splinePath(pts) : linePath(pts);
+      const line = c.smoothing ? splinePath(pts, pad, H - pad) : linePath(pts);
       const gid = `g${this._uid}${i}`;
       if (c.fill && c.fill !== "false") {
         const fade = c.fill === "fade";
-        defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="${color}" stop-opacity="${fade ? 0.5 : 0.15}"/>
+        defs += `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}">
+          <stop offset="0" stop-color="${color}" stop-opacity="${fade ? 0.4 : 0.15}"/>
           <stop offset="1" stop-color="${color}" stop-opacity="${fade ? 0 : 0.15}"/></linearGradient>`;
         body += `<path class="area" fill="url(#${gid})" d="${line} L${W},${H} L0,${H} Z"/>`;
       }

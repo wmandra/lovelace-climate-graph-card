@@ -101,7 +101,7 @@ Tap actions use the standard Home Assistant action format (`more-info`,
 | --- | --- | --- |
 | `hours_to_show` | `24` | History window. |
 | `points_per_hour` | `0.5` | Averaging resolution. |
-| `line_width` | `3` | Line width in pixels. |
+| `line_width` | `3` | Line width in viewBox units. It scales with the card width, like `height`. |
 | `height` | `95` | Graph height in viewBox units. The graph keeps a 500:`height` shape and scales with the card width, so 95 is about 78 px on a 413 px wide card. |
 | `separate_axes` | `false` | Scale each line to the full graph height instead of sharing one scale. |
 | `fill` | `fade` | `fade`, `true` or `false`. |
