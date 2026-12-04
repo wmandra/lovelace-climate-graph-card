@@ -137,3 +137,7 @@ primary_color_thresholds:
 ## License
 
 [MIT](LICENSE)
+
+---
+
+Developed with the assistance of Claude.ai.
