@@ -73,6 +73,7 @@ EVALUATE = """async()=>{
           const mkcard=async(cfg)=>{const x=document.createElement('climate-graph-card');document.body.appendChild(x);x.setConfig(cfg);x.hass=hass;await new Promise(r=>setTimeout(r,600));const d=x.shadowRoot.querySelector('.line').getAttribute('d');return parseFloat(d.split(',')[1])};
           out.axis_shared=await mkcard({entity:'climate.main',primary_temperature_entity:'sensor.in2',secondary_temperature_entity:'sensor.out'});
           out.axis_separate=await mkcard({entity:'climate.main',primary_temperature_entity:'sensor.in2',secondary_temperature_entity:'sensor.out',separate_axes:true});
+          const gs=getComputedStyle(A.shadowRoot.querySelector('.graph')); out.radius=[gs.borderTopLeftRadius,gs.borderTopRightRadius,gs.borderBottomLeftRadius,gs.borderBottomRightRadius];
           return out}"""
 
 
@@ -118,6 +119,7 @@ def check(res, errs):
         failures.append(f"shared axis: flat line at y={res['axis_shared']}, want near the top")
     if not 40 < res["axis_separate"] < 55:
         failures.append(f"separate axes: flat line at y={res['axis_separate']}, want mid-height")
+    eq("graph corners: square top, rounded bottom", res["radius"], ["0px", "0px", "25px", "25px"])
     eq("page errors", errs, [])
     return failures
 

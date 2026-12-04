@@ -47,7 +47,8 @@
 //   fill: fade                  # fade | true | false
 //   smoothing: true
 //   animate: true
-//   border_radius: 25px         # rounding of the graph area
+//   border_radius: 0 0 25px 25px  # CSS radius of the graph area: square top (it
+//                                 #   joins the header), rounded bottom
 //   update_interval: 300        # seconds between history refreshes
 //   transparent: true           # no card background, shadow or border
 //
@@ -174,7 +175,7 @@ class ClimateGraphCard extends HTMLElement {
       smoothing: true,
       animate: true,
       transparent: true,
-      border_radius: "25px",
+      border_radius: "0 0 25px 25px",
       update_interval: 300,
       ...config,
       mode_colors: { ...MODE_COLORS, ...(config.mode_colors || {}) },
@@ -228,7 +229,7 @@ class ClimateGraphCard extends HTMLElement {
           -webkit-tap-highlight-color:transparent}
         button:disabled{cursor:default;opacity:.4}
         .header{display:grid;gap:8px}
-        .tile{display:flex;align-items:center;gap:10px;padding:12px;min-width:0}
+        .tile{display:flex;align-items:center;gap:10.5px;padding:12px 10.5px;min-width:0}
         .header.tap,.controls.tap{cursor:pointer}
         .shape{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;
           justify-content:center;
@@ -240,8 +241,8 @@ class ClimateGraphCard extends HTMLElement {
           color:var(--secondary-text-color)}
         .graph{border-radius:${esc(c.border_radius)};overflow:hidden}
         .graph.tap{cursor:pointer}
-        .header:not(:last-child){margin-bottom:12px}
-        .graph:not(:last-child){margin-bottom:10px}
+        .header:not(:last-child){margin-bottom:17px}
+        .graph:not(:last-child){margin-bottom:8.5px}
         svg{display:block;width:100%;height:auto;aspect-ratio:500 / ${c.height}}
         .line{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
         .area{stroke:none}
