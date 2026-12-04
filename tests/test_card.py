@@ -1,0 +1,135 @@
+"""Browser tests for climate-graph-card (stubbed hass, headless Chromium).
+
+Run: python tests/test_card.py   (needs `pip install playwright` and
+`playwright install chromium`).
+"""
+import asyncio
+import sys
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+JS = (Path(__file__).resolve().parent.parent / "lovelace-climate-graph-card.js").read_text()
+HTML = """<html><body style="margin:0;background:#1c1c1c;font-family:sans-serif;color:#eee">
+<div style="width:486px;padding:8px;display:grid;gap:14px">
+<climate-graph-card id=a></climate-graph-card><climate-graph-card id=b></climate-graph-card><climate-graph-card id=c></climate-graph-card><climate-graph-card id=d></climate-graph-card></div>
+<style>:root{--primary-text-color:#eee;--secondary-text-color:#aaa;--rgb-primary-text-color:238,238,238;--primary-color:#03a9f4;--disabled-text-color:#777}
+ha-card{display:block;border-radius:12px}
+ha-icon{display:inline-block;width:20px;height:20px;font-size:11px;text-align:center;line-height:20px;overflow:hidden}
+ha-icon::before{content:attr(icon);display:none}ha-icon[icon]::after{content:'●'}</style></body></html>"""
+
+
+EVALUATE = """async()=>{
+          const now=Date.now(); const calls=[]; const svc=[];
+          const attrs={hvac_modes:['off','heat','cool','heat_cool'],min_temp:50,max_temp:90,fan_modes:['on','auto'],current_temperature:69,temperature:69,target_temp_high:null,target_temp_low:null,fan_mode:'on',hvac_action:'idle',preset_mode:'PermanentHold',friendly_name:'Main Thermostat',supported_features:411};
+          const S=(s,a={})=>({state:String(s),attributes:a});
+          const hist=(base,amp,ph,attr)=>{const r=[];for(let i=0;i<=96;i++){const t=now-24*3600e3+i*900e3;const v=(base+amp*Math.sin(i/96*6.28+ph)).toFixed(1);r.push(attr?{s:'heat',a:{current_temperature:+v},lu:t/1000}:{s:v,lu:t/1000})}return r};
+          const hass={config:{unit_system:{temperature:'°F'}},states:{'climate.main':S('heat',attrs),'sensor.in':S(71.2,{unit_of_measurement:'°F'}),'sensor.out':S(41.3,{unit_of_measurement:'°F'}),'sensor.cond':S('x',{icon:'mdi:weather-cloudy'})},
+            callWS:async(m)=>{calls.push(m);const o={};for(const id of m.entity_ids){o[id]=id==='climate.main'?hist(69,2,0,true):id==='sensor.in'?hist(70,2,0):hist(45,8,1)}return o},
+            callService:(d,s,x)=>svc.push([d,s,x])};
+          const A=document.getElementById('a'),B=document.getElementById('b'),C=document.getElementById('c'),D=document.getElementById('d');
+          A.setConfig({entity:'climate.main'});
+          B.setConfig({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out',secondary_temperature_icon_entity:'sensor.cond'});
+          C.setConfig({entity:'climate.main',show_graph:false,show_header:false});
+          D.setConfig({entity:'climate.main',show_controls:false,secondary_temperature_entity:'sensor.out',hvac_modes:['heat_cool','heat','cool','off']});
+          for(const e of [A,B,C,D]) e.hass=hass;
+          await new Promise(r=>setTimeout(r,1400));
+          const out={calls:calls.map(c=>[c.entity_ids,c.minimal_response,c.no_attributes])};
+          const q=(e,s)=>[...e.shadowRoot.querySelectorAll(s)];
+          const txt=(e,s)=>q(e,s).map(x=>x.textContent);
+          out.A={tiles:q(A,'.tile').length,p:txt(A,'.p'),s:txt(A,'.s'),lines:q(A,'.line').map(l=>l.getAttribute('stroke')),vals:txt(A,'.val'),modes:q(A,'.modes button').map(b=>b.dataset.mode+(b.classList.contains('on')?'*':''))};
+          out.B={tiles:q(B,'.tile').length,p:txt(B,'.p'),s:txt(B,'.s'),icons:q(B,'ha-icon').slice(0,2).map(i=>i.getAttribute('icon')),lines:q(B,'.line').map(l=>l.getAttribute('stroke'))};
+          out.C={header:q(C,'.header').length,graph:q(C,'.graph').length,controls:q(C,'.controls').length};
+          out.D={header:q(D,'.header').length,graph:q(D,'.graph').length,controls:q(D,'.controls').length};
+          // controls
+          const I=()=>A.shadowRoot.querySelector('button[data-dir=inc]'); I().click(); I().click();
+          out.pending=txt(A,'.val');
+          await new Promise(r=>setTimeout(r,1200)); out.svc1=JSON.parse(JSON.stringify(svc));
+          A.shadowRoot.querySelector('button[data-mode=cool]').click(); out.svc2=svc[svc.length-1];
+          const Dc=()=>A.shadowRoot.querySelector('button[data-dir=dec]'); for(let i=0;i<60;i++) Dc().click(); out.clamp=txt(A,'.val');
+          await new Promise(r=>setTimeout(r,1200)); out.svc3=svc[svc.length-1];
+          // heat_cool range
+          const a2={...attrs,target_temp_low:68,target_temp_high:74,temperature:null};
+          hass.states={...hass.states,'climate.main':S('heat_cool',a2)}; A.hass={...hass};
+          out.range=txt(A,'.val'); out.range_line=A.shadowRoot.querySelector('.line').getAttribute('stroke');
+          A.shadowRoot.querySelector('button[data-which=high][data-dir=inc]').click(); await new Promise(r=>setTimeout(r,1200)); out.svc4=svc[svc.length-1];
+          // unavailable
+          hass.states={...hass.states,'climate.main':S('unavailable',{})}; A.hass={...hass}; out.unavail={dis:q(A,'button').every(b=>b.disabled),p:txt(A,'.p')};
+          hass.states={...hass.states,'climate.main':S('heat',attrs)}; A.hass={...hass};
+          // tap actions
+          let ev=[]; const rec=(el)=>el.addEventListener('hass-action',e=>ev.push([e.detail.config.entity,e.detail.config.tap_action.action]));
+          rec(B); q(B,'.tile')[0].click(); q(B,'.tile')[1].click(); B.shadowRoot.querySelector('.graph').click(); B.shadowRoot.querySelector('.controls').click(); B.shadowRoot.querySelector('.modes button').click();
+          out.taps_default=JSON.parse(JSON.stringify(ev)); ev.length=0;
+          B.setConfig({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out',primary_temperature_icon:'mdi:home',secondary_temperature_icon:'mdi:tree',header_tap_action:{action:'navigate',navigation_path:'/h'},graph_tap_action:{action:'navigate',navigation_path:'energy'},control_tap_action:{action:'navigate',navigation_path:'/c'}}); B.hass=hass;
+          await new Promise(r=>setTimeout(r,300));
+          B.shadowRoot.querySelector('.header').click(); B.shadowRoot.querySelector('.graph').click(); B.shadowRoot.querySelector('.controls').click(); B.shadowRoot.querySelector('.modes button').click(); B.shadowRoot.querySelector('.grp').click();
+          out.taps_cfg=JSON.parse(JSON.stringify(ev)); out.icons2=q(B,'.tile ha-icon').map(i=>i.getAttribute('icon')); ev.length=0;
+          B.setConfig({entity:'climate.main',header_tap_action:{action:'none'}}); B.hass=hass; B.shadowRoot.querySelector('.header').click(); out.header_none=ev.length; out.cursor=[B.shadowRoot.querySelector('.header').classList.contains('tap'),B.shadowRoot.querySelector('.graph').classList.contains('tap')];
+          const E=document.getElementById('c'); E.setConfig({entity:'climate.main',show_graph:false}); E.hass=hass; out.alias=E.shadowRoot.querySelectorAll('.graph').length;
+          for(const bad of [{}, {entity:'light.x'}]) { try{A.setConfig(bad);out.bad=(out.bad||[]).concat('no error')}catch(e){out.bad=(out.bad||[]).concat(e.message)} }
+          A.setConfig({entity:'climate.main'}); A.hass=hass;
+          await new Promise(r=>setTimeout(r,1400));
+          return out}"""
+
+
+def check(res, errs):
+    failures = []
+
+    def eq(name, got, want):
+        if got != want:
+            failures.append(f"{name}: got {got!r}, want {want!r}")
+
+    calls = res["calls"]
+    # Climate history needs attributes; plain sensors use the light request.
+    eq("climate history request", calls[0], [["climate.main"], False, False])
+    eq("sensor history request", calls[1], [["sensor.in", "sensor.out"], True, True])
+    eq("minimal: one tile", res["A"]["tiles"], 1)
+    eq("minimal: temperature", res["A"]["p"], ["69.0 \u00b0F"])
+    eq("minimal: label", res["A"]["s"], ["Indoor"])
+    eq("minimal: heat mode color", res["A"]["lines"], ["#FF6F22"])
+    eq("minimal: target", res["A"]["vals"], ["69"])
+    eq("minimal: mode buttons", res["A"]["modes"], ["heat_cool", "heat*", "cool", "off"])
+    eq("two tiles", res["B"]["tiles"], 2)
+    eq("two tiles: values", res["B"]["p"], ["71.2 \u00b0F", "41.3 \u00b0F"])
+    eq("two tiles: icons", res["B"]["icons"], ["mdi:fire", "mdi:weather-cloudy"])
+    eq("two tiles: line colors", res["B"]["lines"], ["#FF6F22", "#AC9CAF"])
+    eq("controls only", res["C"], {"header": 0, "graph": 0, "controls": 1})
+    eq("no controls", res["D"], {"header": 1, "graph": 1, "controls": 0})
+    eq("pending target", res["pending"], ["71"])
+    eq("set_temperature", res["svc1"], [["climate", "set_temperature", {"entity_id": "climate.main", "temperature": 71}]])
+    eq("hvac mode call", res["svc2"], ["climate", "set_hvac_mode", {"entity_id": "climate.main", "hvac_mode": "cool"}])
+    eq("clamped to min_temp", res["clamp"], ["50"])
+    eq("range values", res["range"], ["68", "74"])
+    eq("range call", res["svc4"], ["climate", "set_temperature", {"entity_id": "climate.main", "target_temp_low": 68, "target_temp_high": 75}])
+    eq("unavailable", res["unavail"], {"dis": True, "p": ["\u2014"]})
+    eq("default taps", res["taps_default"], [["climate.main", "more-info"]] * 2)
+    eq("configured taps", res["taps_cfg"], [["climate.main", "navigate"]] * 4)
+    eq("icon overrides", res["icons2"], ["mdi:home", "mdi:tree"])
+    eq("header action none", res["header_none"], 0)
+    eq("cursor classes", res["cursor"], [False, False])
+    eq("show_graph false", res["alias"], 0)
+    eq("config errors", res["bad"], ["entity is required and must be a climate entity"] * 2)
+    eq("page errors", errs, [])
+    return failures
+
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        page = await browser.new_page(viewport={"width": 520, "height": 800})
+        errs = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.on("console", lambda m: errs.append(m.text) if m.type in ("error", "warning") else None)
+        await page.route("http://x.test/", lambda r: r.fulfill(body=HTML, content_type="text/html"))
+        await page.goto("http://x.test/")
+        await page.add_script_tag(content=JS)
+        res = await page.evaluate(EVALUATE)
+        await browser.close()
+    failures = check(res, errs)
+    for f in failures:
+        print("FAIL", f)
+    print("OK" if not failures else f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+sys.exit(asyncio.run(main()))

@@ -1,0 +1,675 @@
+// climate-graph-card
+// One card for a thermostat: a header (indoor / outdoor temperature), a
+// temperature history graph, and controls (target temperature and HVAC mode).
+// Replaces the climate_main / climate_bedrooms decluttering templates, which
+// stack mushroom-template-card, config-template-card + mini-graph-card and
+// mushroom-climate-card.
+//
+// Minimal config: only the climate entity.
+//
+//   type: custom:climate-graph-card
+//   entity: climate.main
+//
+// That plots the thermostat's current_temperature and shows the controls.
+// Full config:
+//
+//   type: custom:climate-graph-card
+//   entity: climate.main                       # required, the main entity
+//   primary_temperature_entity: sensor.xxx     # optional: replaces the thermostat's
+//                                              #   current_temperature for the header
+//                                              #   tile and the primary line
+//   secondary_temperature_entity: sensor.xxx   # optional: second tile and line
+//   primary_name: Indoor
+//   secondary_name: Outdoor
+//   primary_temperature_icon: mdi:thermometer       # optional static icons; the
+//   secondary_temperature_icon: mdi:weather-cloudy  #   primary default follows
+//                                                   #   the HVAC mode
+//   primary_temperature_icon_entity: sensor.xxx     # optional: use that entity's
+//   secondary_temperature_icon_entity: sensor.xxx   #   `icon` attribute
+//   show_header: true                          # each section can be hidden
+//   show_graph: true
+//   show_controls: true
+//   hvac_modes: [heat_cool, heat, cool, 'off'] # buttons; default: the entity's
+//                                              #   own modes
+//   header_tap_action / graph_tap_action / control_tap_action:
+//     action: more-info | navigate | perform-action | url | toggle | none
+//     Each applies to its whole section (the controls' own buttons still do
+//     their job). Default: more-info of the climate entity on the header,
+//     none on the graph and the controls.
+//
+//   Graph:
+//   hours_to_show: 24
+//   points_per_hour: 0.5
+//   line_width: 3
+//   height: 100
+//   fill: fade                  # fade | true | false
+//   smoothing: true
+//   animate: true
+//   border_radius: 25px         # rounding of the graph area
+//   update_interval: 300        # seconds between history refreshes
+//   transparent: true           # no card background, shadow or border
+//
+//   Colors:
+//   mode_colors:                # HVAC mode -> color; used for the primary line
+//     heat: "#FF6F22"           #   and the active mode button (defaults shown)
+//     cool: "#2196F3"
+//     fan_only: "#029688"
+//   primary_color: "#03a9f4"            # optional single color
+//   primary_color_thresholds:           # optional bands, first `below` wins,
+//     - { below: 55, color: "#B4A5B7" } #   an entry without `below` is the rest
+//     - { color: "#E37575" }
+//   secondary_color / secondary_color_thresholds: same for the second line
+//
+// Primary line color: mode color, then primary_color, then thresholds (the
+// built-in indoor bands). Secondary line: secondary_color, then thresholds
+// (the built-in outdoor bands). The two lines scale independently.
+
+const INDOOR_BANDS = [
+  [55, "#B4A5B7"], [60, "#DBC9DE"], [66, "#ACDCF6"], [71, "#D2E5DE"],
+  [75, "#FFE7A3"], [80, "#F7C48D"], [null, "#E37575"],
+];
+const OUTDOOR_BANDS = [
+  [55, "#AC9CAF"], [60, "#D7C4DB"], [66, "#A3D9F5"], [71, "#CDE3DB"],
+  [75, "#FFE599"], [80, "#F7BE81"], [null, "#E48F7B"],
+];
+const MODE_COLORS = { heat: "#FF6F22", cool: "#2196F3", fan_only: "#029688" };
+const HVAC_ORDER = ["heat_cool", "auto", "heat", "cool", "dry", "fan_only", "off"];
+const HVAC_ICONS = {
+  off: "mdi:power",
+  heat: "mdi:fire",
+  cool: "mdi:snowflake",
+  heat_cool: "mdi:sun-snowflake-variant",
+  auto: "mdi:calendar-sync",
+  dry: "mdi:water-percent",
+  fan_only: "mdi:fan",
+};
+const HEADER_ICONS = { heat: "mdi:fire", cool: "mdi:snowflake", fan_only: "mdi:fan" };
+const UNAVAILABLE = "var(--disabled-text-color, #8a8a8a)";
+const SUPPORT_TARGET = 1;
+const SUPPORT_RANGE = 2;
+
+const toBands = (a) => a.map(([below, color]) => ({ below, color }));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v) => (v === null || v === undefined || v === "" ? NaN : parseFloat(v));
+
+// Monotone cubic path (no overshoot between points).
+function splinePath(p) {
+  const n = p.length;
+  if (n === 0) return "";
+  if (n === 1) return `M${p[0][0]},${p[0][1]}`;
+  const s = [];
+  for (let i = 0; i < n - 1; i++) s.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+  const t = new Array(n);
+  t[0] = s[0];
+  t[n - 1] = s[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (s[i] === 0) {
+      t[i] = 0;
+      t[i + 1] = 0;
+      continue;
+    }
+    const a = t[i] / s[i];
+    const b = t[i + 1] / s[i];
+    const h = a * a + b * b;
+    if (h > 9) {
+      const k = 3 / Math.sqrt(h);
+      t[i] = k * a * s[i];
+      t[i + 1] = k * b * s[i];
+    }
+  }
+  let d = `M${p[0][0]},${p[0][1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const dx = (p[i + 1][0] - p[i][0]) / 3;
+    d += ` C${p[i][0] + dx},${p[i][1] + t[i] * dx} ${p[i + 1][0] - dx},${p[i + 1][1] - t[i + 1] * dx} ${p[i + 1][0]},${p[i + 1][1]}`;
+  }
+  return d;
+}
+const linePath = (p) => p.map((q, i) => `${i ? "L" : "M"}${q[0]},${q[1]}`).join(" ");
+
+class ClimateGraphCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._uid = Math.random().toString(36).slice(2, 8);
+    this._hist = {};
+    this._fetched = 0;
+    this._fetching = false;
+    this._seen = [];
+    this._drawn = false;
+    this._animated = false;
+    this._pending = null;
+    this._timer = null;
+  }
+
+  // ------------------------------------------------------------------ config
+  setConfig(config) {
+    if (!config || typeof config.entity !== "string" || !config.entity.startsWith("climate.")) {
+      throw new Error("entity is required and must be a climate entity");
+    }
+    const bands = (list, fallback, color) => {
+      if (Array.isArray(list) && list.length) {
+        return list.map((b) => ({
+          below: b.below === undefined || b.below === null ? null : Number(b.below),
+          color: b.color,
+        }));
+      }
+      return color ? null : toBands(fallback);
+    };
+    this._config = {
+      show_header: true,
+      show_graph: true,
+      show_controls: true,
+      primary_name: "Indoor",
+      secondary_name: "Outdoor",
+      hours_to_show: 24,
+      points_per_hour: 0.5,
+      line_width: 3,
+      height: 100,
+      fill: "fade",
+      smoothing: true,
+      animate: true,
+      transparent: true,
+      border_radius: "25px",
+      update_interval: 300,
+      ...config,
+      mode_colors: { ...MODE_COLORS, ...(config.mode_colors || {}) },
+      _pBands: bands(config.primary_color_thresholds, INDOOR_BANDS, config.primary_color),
+      _sBands: bands(config.secondary_color_thresholds, OUTDOOR_BANDS, config.secondary_color),
+    };
+    this._hist = {};
+    this._fetched = 0;
+    this._drawn = false;
+    this._animated = false;
+    this._pending = null;
+    this._seen = [];
+    this._build();
+    if (this._hass) this.hass = this._hass;
+  }
+
+  getCardSize() {
+    const c = this._config;
+    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 50)) : 0) + (c.show_controls ? 1 : 0) || 1;
+  }
+
+  getGridOptions() {
+    const c = this._config;
+    const rows = (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 56)) : 0) + (c.show_controls ? 1 : 0);
+    return { columns: 12, rows: Math.max(1, rows) };
+  }
+
+  _two() {
+    return !!this._config.secondary_temperature_entity;
+  }
+
+  // --------------------------------------------------------------------- DOM
+  _build() {
+    const c = this._config;
+    const chrome = c.transparent ? "background:transparent;box-shadow:none;border:none;" : "";
+    const header = c.show_header
+      ? `<div class="header" style="grid-template-columns:repeat(${this._two() ? 2 : 1},minmax(0,1fr))">
+           ${this._tile("primary")}${this._two() ? this._tile("secondary") : ""}</div>`
+      : "";
+    const graph = c.show_graph
+      ? `<div class="graph"><svg viewBox="0 0 500 ${c.height}" preserveAspectRatio="none" role="img"></svg></div>`
+      : "";
+    const controls = c.show_controls
+      ? `<div class="controls"><div class="temp"></div><div class="modes"></div></div>`
+      : "";
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host{display:block}
+        ha-card{${chrome}overflow:hidden;display:flex;flex-direction:column;gap:4px}
+        button{font:inherit;color:inherit;border:none;margin:0;padding:0;cursor:pointer;background:none;
+          -webkit-tap-highlight-color:transparent}
+        button:disabled{cursor:default;opacity:.4}
+        .header{display:grid;gap:8px}
+        .tile{display:flex;align-items:center;gap:12px;padding:12px;min-width:0}
+        .header.tap,.controls.tap{cursor:pointer}
+        .shape{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;
+          justify-content:center;background:rgba(var(--rgb-primary-text-color,255,255,255),.05);
+          --mdc-icon-size:20px;color:rgb(var(--rgb-primary-text-color,255,255,255))}
+        .info{min-width:0;display:flex;flex-direction:column}
+        .p{font-size:14px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+          color:var(--primary-text-color)}
+        .s{font-size:12px;font-weight:400;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+          color:var(--secondary-text-color)}
+        .graph{border-radius:${esc(c.border_radius)};overflow:hidden}
+        .graph.tap{cursor:pointer}
+        svg{display:block;width:100%;height:${c.height}px}
+        .line{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+        .area{stroke:none}
+        svg.anim{animation:reveal 1s ease-out}
+        @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+        @media (prefers-reduced-motion:reduce){svg.anim{animation:none}}
+        .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 12px 12px}
+        .temp,.modes{display:flex;align-items:center;gap:8px;height:42px;min-width:0}
+        .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:42px;min-width:0;
+          border-radius:12px;background:rgba(var(--rgb-primary-text-color,255,255,255),.05);overflow:hidden}
+        .grp button{flex:none;width:36px;height:42px;display:flex;align-items:center;justify-content:center;
+          --mdc-icon-size:18px;color:var(--primary-text-color)}
+        .val{flex:1;text-align:center;font-size:14px;font-weight:500;white-space:nowrap;color:var(--c,var(--primary-text-color))}
+        .modes button{flex:1;min-width:0;height:42px;border-radius:12px;display:flex;align-items:center;
+          justify-content:center;--mdc-icon-size:20px;color:var(--primary-text-color);
+          background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
+        .modes button.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
+      </style>
+      <ha-card>${header}${graph}${controls}</ha-card>`;
+    const root = this.shadowRoot;
+    this._svg = root.querySelector("svg");
+    const section = (sel, tap, fallback) => {
+      const el = root.querySelector(sel);
+      if (!el) return null;
+      const action = tap || fallback;
+      if (action && action.action !== "none") el.classList.add("tap");
+      return { el, action };
+    };
+    const h = section(".header", c.header_tap_action, { action: "more-info" });
+    if (h) h.el.addEventListener("click", () => this._act(h.action, c.entity));
+    const g = section(".graph", c.graph_tap_action, null);
+    if (g) g.el.addEventListener("click", () => this._act(g.action, c.entity));
+    const k = section(".controls", c.control_tap_action, null);
+    if (k) {
+      // Only taps on the section itself, not on its buttons.
+      k.el.addEventListener("click", (e) => {
+        if (!e.target.closest("button")) this._act(k.action, c.entity);
+      });
+    }
+    const temp = root.querySelector(".temp");
+    if (temp) temp.addEventListener("click", (e) => this._tempClick(e));
+    const modes = root.querySelector(".modes");
+    if (modes) modes.addEventListener("click", (e) => this._modeClick(e));
+  }
+
+  _tile(role) {
+    return `<div class="tile" data-role="${role}"><div class="shape"><ha-icon></ha-icon></div>
+      <div class="info"><div class="p"></div><div class="s"></div></div></div>`;
+  }
+
+  // ----------------------------------------------------------------- actions
+  _act(tap, entity) {
+    if (!tap || tap.action === "none") return;
+    this.dispatchEvent(
+      new CustomEvent("hass-action", {
+        detail: { config: { entity, tap_action: { entity, ...tap } }, action: "tap" },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  _modeClick(e) {
+    const b = e.target.closest("button[data-mode]");
+    if (!b || b.disabled) return;
+    this._hass.callService("climate", "set_hvac_mode", {
+      entity_id: this._config.entity,
+      hvac_mode: b.dataset.mode,
+    });
+  }
+
+  _tempClick(e) {
+    const b = e.target.closest("button[data-dir]");
+    const clim = this._clim();
+    if (!b || b.disabled || !clim) return;
+    const a = clim.attributes;
+    const step = num(a.target_temp_step) || (this._unit() === "°F" ? 1 : 0.5);
+    const lo = Number.isFinite(num(a.min_temp)) ? num(a.min_temp) : -Infinity;
+    const hi = Number.isFinite(num(a.max_temp)) ? num(a.max_temp) : Infinity;
+    const cur = this._targets(clim);
+    const which = b.dataset.which;
+    const dir = b.dataset.dir === "inc" ? 1 : -1;
+    const next = { ...cur, ...(this._pending || {}) };
+    let v = next[which] + dir * step;
+    v = Math.round(v / step) * step;
+    v = Math.min(hi, Math.max(lo, v));
+    if (which === "low" && next.high !== undefined) v = Math.min(v, next.high - step);
+    if (which === "high" && next.low !== undefined) v = Math.max(v, next.low + step);
+    next[which] = Math.round(v * 100) / 100;
+    this._pending = next;
+    this._renderControls();
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {
+      const p = this._pending;
+      this._pending = null;
+      if (!p) return;
+      const data = { entity_id: this._config.entity };
+      if (p.temp !== undefined) data.temperature = p.temp;
+      if (p.low !== undefined) data.target_temp_low = p.low;
+      if (p.high !== undefined) data.target_temp_high = p.high;
+      this._hass.callService("climate", "set_temperature", data);
+      this._renderControls();
+    }, 1000);
+  }
+
+  // ------------------------------------------------------------------- state
+  _clim() {
+    return this._hass && this._hass.states[this._config.entity];
+  }
+
+  _unit() {
+    const t = this._config.primary_temperature_entity && this._hass.states[this._config.primary_temperature_entity];
+    return (
+      (t && t.attributes.unit_of_measurement) ||
+      (this._hass.config && this._hass.config.unit_system && this._hass.config.unit_system.temperature) ||
+      "°F"
+    );
+  }
+
+  _targets(clim) {
+    const a = clim.attributes;
+    if (clim.state === "heat_cool" && num(a.target_temp_low) === num(a.target_temp_low) && num(a.target_temp_high) === num(a.target_temp_high)) {
+      return { low: num(a.target_temp_low), high: num(a.target_temp_high) };
+    }
+    return { temp: num(a.temperature) };
+  }
+
+  // The two plotted / displayed temperatures.
+  _defs() {
+    const c = this._config;
+    const d = [
+      c.primary_temperature_entity
+        ? { role: "primary", entity: c.primary_temperature_entity }
+        : { role: "primary", entity: c.entity, attr: "current_temperature" },
+    ];
+    if (this._two()) d.push({ role: "secondary", entity: c.secondary_temperature_entity });
+    return d;
+  }
+
+  _value(def) {
+    const st = this._hass.states[def.entity];
+    if (!st) return NaN;
+    return num(def.attr ? st.attributes[def.attr] : st.state);
+  }
+
+  _fmt(v, unit) {
+    return Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : "—";
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._config) return;
+    const c = this._config;
+    const ids = [c.entity, c.primary_temperature_entity, c.secondary_temperature_entity, c.primary_temperature_icon_entity, c.secondary_temperature_icon_entity].filter(Boolean);
+    const now = ids.map((id) => hass.states[id]);
+    const changed = !this._seen.length || now.some((st, i) => st !== this._seen[i]);
+    this._seen = now;
+    if (changed) {
+      this._renderHeader();
+      this._renderControls();
+      if (this._drawn) this._draw();
+    }
+    if (c.show_graph && !this._fetching && (Date.now() - this._fetched) / 1000 >= c.update_interval) this._fetch();
+  }
+
+  // ------------------------------------------------------------------ header
+  _renderHeader() {
+    const c = this._config;
+    if (!c.show_header) return;
+    const clim = this._clim();
+    const unit = this._unit();
+    const defs = this._defs();
+    const tiles = this.shadowRoot.querySelectorAll(".tile");
+    const mode = clim ? clim.state : "";
+    const sec = c.secondary_temperature_entity && this._hass.states[c.secondary_temperature_entity];
+    const iconEnt = c.secondary_temperature_icon_entity && this._hass.states[c.secondary_temperature_icon_entity];
+    const pIconEnt = c.primary_temperature_icon_entity && this._hass.states[c.primary_temperature_icon_entity];
+    const rows = [
+      {
+        icon:
+          c.primary_temperature_icon ||
+          (pIconEnt && pIconEnt.attributes.icon) ||
+          HEADER_ICONS[mode] ||
+          "mdi:thermometer",
+        p: this._fmt(this._value(defs[0]), unit),
+        s: c.primary_name,
+      },
+    ];
+    if (defs[1]) {
+      rows.push({
+        icon:
+          c.secondary_temperature_icon ||
+          (iconEnt && iconEnt.attributes.icon) ||
+          (sec && sec.attributes.icon) ||
+          "mdi:thermometer",
+        p: this._fmt(this._value(defs[1]), (sec && sec.attributes.unit_of_measurement) || unit),
+        s: c.secondary_name,
+      });
+    }
+    tiles.forEach((el, i) => {
+      const r = rows[i];
+      if (!r) return;
+      el.querySelector(".p").textContent = r.p;
+      el.querySelector(".s").textContent = r.s;
+      el.querySelector("ha-icon").setAttribute("icon", r.icon);
+    });
+  }
+
+  // ---------------------------------------------------------------- controls
+  _modeColor(mode) {
+    return this._config.mode_colors[mode] || (mode === "off" ? "var(--disabled-text-color)" : "var(--primary-color)");
+  }
+
+  _renderControls() {
+    const c = this._config;
+    if (!c.show_controls) return;
+    const clim = this._clim();
+    const temp = this.shadowRoot.querySelector(".temp");
+    const modes = this.shadowRoot.querySelector(".modes");
+    if (!clim) {
+      temp.innerHTML = "";
+      modes.innerHTML = "";
+      return;
+    }
+    const a = clim.attributes;
+    const off = clim.state === "unavailable" || clim.state === "unknown";
+    const feat = Number(a.supported_features) || 0;
+    const tgt = { ...this._targets(clim), ...(this._pending || {}) };
+    const unitless = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "—");
+    let html = "";
+    if (feat & (SUPPORT_TARGET | SUPPORT_RANGE) || Object.values(tgt).some(Number.isFinite)) {
+      const grp = (which, color) => {
+        const v = tgt[which];
+        const dis = off || !Number.isFinite(v) ? "disabled" : "";
+        return `<div class="grp" style="--c:${color}">
+          <button data-dir="dec" data-which="${which}" aria-label="Decrease" ${dis}><ha-icon icon="mdi:minus"></ha-icon></button>
+          <span class="val">${unitless(v)}</span>
+          <button data-dir="inc" data-which="${which}" aria-label="Increase" ${dis}><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+      };
+      html =
+        tgt.temp !== undefined
+          ? grp("temp", this._modeColor(clim.state))
+          : grp("low", this._modeColor("heat")) + grp("high", this._modeColor("cool"));
+    }
+    if (temp.innerHTML !== html) temp.innerHTML = html;
+    const supported = Array.isArray(a.hvac_modes) ? a.hvac_modes : [];
+    const list = c.hvac_modes
+      ? c.hvac_modes
+      : [...HVAC_ORDER.filter((m) => supported.includes(m)), ...supported.filter((m) => !HVAC_ORDER.includes(m))];
+    const mhtml = list
+      .map(
+        (m) => `<button data-mode="${esc(m)}" class="${clim.state === m ? "on" : ""}" aria-label="${esc(m)}"
+          style="--c:${this._modeColor(m)}" ${off ? "disabled" : ""}>
+          <ha-icon icon="${HVAC_ICONS[m] || "mdi:thermostat"}"></ha-icon></button>`
+      )
+      .join("");
+    if (modes.innerHTML !== mhtml) modes.innerHTML = mhtml;
+  }
+
+  // ------------------------------------------------------------------- graph
+  async _fetch() {
+    this._fetching = true;
+    this._fetched = Date.now();
+    try {
+      const c = this._config;
+      const end = new Date();
+      const start = new Date(end.getTime() - c.hours_to_show * 3600e3);
+      const defs = this._defs();
+      const base = {
+        type: "history/history_during_period",
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        include_start_time_state: true,
+        significant_changes_only: false,
+      };
+      const calls = [];
+      const plain = defs.filter((d) => !d.attr).map((d) => d.entity);
+      const withAttr = defs.filter((d) => d.attr).map((d) => d.entity);
+      if (plain.length) calls.push(this._hass.callWS({ ...base, entity_ids: plain, minimal_response: true, no_attributes: true }));
+      if (withAttr.length) calls.push(this._hass.callWS({ ...base, entity_ids: withAttr, minimal_response: false, no_attributes: false }));
+      const results = await Promise.all(calls);
+      const merged = Object.assign({}, ...results);
+      const hist = {};
+      for (const d of defs) {
+        const key = d.entity + "|" + (d.attr || "");
+        hist[key] = (merged[d.entity] || [])
+          .map((e) => {
+            const raw = e.lu !== undefined ? e.lu * 1000 : Date.parse(e.last_updated || e.last_changed);
+            const t = Number.isFinite(raw) ? raw : start.getTime();
+            const attrs = e.a || e.attributes || {};
+            const v = d.attr ? num(attrs[d.attr]) : num(e.s !== undefined ? e.s : e.state);
+            return { t: Math.max(t, start.getTime()), v };
+          })
+          .filter((e) => Number.isFinite(e.v))
+          .sort((a, b) => a.t - b.t);
+      }
+      this._hist = hist;
+      this._start = start.getTime();
+      this._end = end.getTime();
+      this._draw();
+    } catch (err) {
+      console.warn("climate-graph-card: history request failed", err);
+    } finally {
+      this._fetching = false;
+    }
+  }
+
+  // Time-weighted average of the step function `ev` over [a, b].
+  _avg(ev, a, b) {
+    let sum = 0;
+    let t = a;
+    let v = null;
+    let i = 0;
+    while (i < ev.length && ev[i].t <= a) v = ev[i++].v;
+    if (v === null) v = ev.length ? ev[0].v : NaN;
+    while (i < ev.length && ev[i].t < b) {
+      sum += v * (ev[i].t - t);
+      t = ev[i].t;
+      v = ev[i].v;
+      i++;
+    }
+    sum += v * (b - t);
+    return b > a ? sum / (b - a) : v;
+  }
+
+  _points(def) {
+    const c = this._config;
+    const ev = this._hist[def.entity + "|" + (def.attr || "")] || [];
+    const cur = this._value(def);
+    const n = Math.max(2, Math.ceil(c.hours_to_show * c.points_per_hour));
+    const span = (this._end - this._start) / n;
+    const vals = [];
+    for (let i = 0; i < n; i++) vals.push(this._avg(ev, this._start + i * span, this._start + (i + 1) * span));
+    if (Number.isFinite(cur)) vals[n - 1] = cur;
+    return vals.filter(Number.isFinite).length >= 2 ? vals : [];
+  }
+
+  _lineColor(def) {
+    const c = this._config;
+    const val = this._value(def);
+    let color;
+    let bands;
+    if (def.role === "primary") {
+      const clim = this._clim();
+      if (clim && c.mode_colors[clim.state]) return c.mode_colors[clim.state];
+      color = c.primary_color;
+      bands = c._pBands;
+    } else {
+      color = c.secondary_color;
+      bands = c._sBands;
+    }
+    if (color) return color;
+    if (!Number.isFinite(val)) return UNAVAILABLE;
+    for (const b of bands) if (b.below === null || val < b.below) return b.color;
+    return bands[bands.length - 1].color;
+  }
+
+  _draw() {
+    const c = this._config;
+    if (!c.show_graph || !this._svg || this._end === undefined) return;
+    this._drawn = true;
+    const H = c.height;
+    const W = 500;
+    const pad = c.line_width / 2 + 1;
+    const data = this._defs().map((d) => ({ d, v: this._points(d) }));
+    const bounds = {};
+    for (const role of ["primary", "secondary"]) {
+      const g = data.find((x) => x.d.role === role && x.v.length);
+      if (g) bounds[role] = [Math.min(...g.v), Math.max(...g.v)];
+    }
+    let defs = "";
+    let body = "";
+    data.forEach(({ d, v }, i) => {
+      if (!v.length) return;
+      const [lo, hi] = bounds[d.role];
+      const rng = hi - lo;
+      const pts = v.map((val, k) => {
+        const f = rng > 0 ? (val - lo) / rng : 0.5;
+        return [(k / (v.length - 1)) * W, pad + (1 - f) * (H - 2 * pad)];
+      });
+      const color = this._lineColor(d);
+      const line = c.smoothing ? splinePath(pts) : linePath(pts);
+      const gid = `g${this._uid}${i}`;
+      if (c.fill && c.fill !== "false") {
+        const fade = c.fill === "fade";
+        defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="${color}" stop-opacity="${fade ? 0.5 : 0.15}"/>
+          <stop offset="1" stop-color="${color}" stop-opacity="${fade ? 0 : 0.15}"/></linearGradient>`;
+        body += `<path class="area" fill="url(#${gid})" d="${line} L${W},${H} L0,${H} Z"/>`;
+      }
+      body += `<path class="line" stroke="${color}" stroke-width="${c.line_width}" d="${line}"/>`;
+    });
+    this._svg.innerHTML = `<defs>${defs}</defs>${body}`;
+    if (!this._animated && c.animate && body) {
+      this._animated = true;
+      this._svg.classList.add("anim");
+    }
+  }
+
+  // ------------------------------------------------------------ editor hooks
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "climate" } } },
+        { name: "primary_temperature_entity", selector: { entity: { domain: "sensor", device_class: "temperature" } } },
+        { name: "secondary_temperature_entity", selector: { entity: { domain: "sensor", device_class: "temperature" } } },
+        { name: "primary_name", selector: { text: {} } },
+        { name: "secondary_name", selector: { text: {} } },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "show_header", selector: { boolean: {} } },
+            { name: "show_graph", selector: { boolean: {} } },
+            { name: "show_controls", selector: { boolean: {} } },
+          ],
+        },
+        { name: "hours_to_show", selector: { number: { min: 1, max: 168, mode: "box" } } },
+      ],
+    };
+  }
+
+  static getStubConfig() {
+    return { entity: "" };
+  }
+}
+
+if (!customElements.get("climate-graph-card")) {
+  customElements.define("climate-graph-card", ClimateGraphCard);
+}
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "climate-graph-card",
+  name: "Climate Graph Card",
+  description: "Thermostat header, temperature history graph and controls in one card.",
+});
