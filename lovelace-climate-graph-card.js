@@ -300,13 +300,13 @@ class ClimateGraphCard extends HTMLElement {
           justify-content:center;--mdc-icon-size:20px;color:var(--primary-text-color);
           background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
         .modes button.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
-        .extras{display:grid;gap:8px 10px;padding:0 10px 8px}
-        .ext{display:flex;align-items:center;justify-content:center;gap:10.5px;min-width:0;padding:6px 10.5px;text-align:left;border-radius:12px;
-          color:var(--primary-text-color)}
-        .ext .info{min-width:0;display:flex;flex-direction:column}
-        .ext .shape{--mdc-icon-size:24px}
-        .ext.on .shape{color:var(--c)}
-        .ext.on{background:color-mix(in srgb,var(--c) 16%,transparent)}
+        .extras{display:grid;gap:10px;padding:0 10px 12px}
+        .ext{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:36px;padding:0 10px;
+          border-radius:12px;color:var(--primary-text-color);
+          background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
+        .ext .info{min-width:0;display:flex;flex-direction:row;align-items:baseline;gap:6px;text-align:left}
+        .ext .shape{flex:none;width:24px;height:24px;border-radius:0;--mdc-icon-size:20px;color:inherit}
+        .ext.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
         .ext:disabled{cursor:default;opacity:.4}
       </style>
       <ha-card>${header}${graph}${controls}${extras}</ha-card>`;

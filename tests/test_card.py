@@ -144,6 +144,10 @@ EVALUATE3 = """async()=>{
   out.disabled=btn.map(b=>b.disabled);
   out.cols=q(e,'.extras')[0].style.gridTemplateColumns;
   out.centered=getComputedStyle(btn[0]).justifyContent;
+  const rr=(x)=>x.getBoundingClientRect(); const r0=[rr(btn[0].querySelector('ha-icon')),rr(btn[0].querySelector('.p')),rr(btn[0].querySelector('.s'))];
+  out.one_line=[Math.abs((r0[0].top+r0[0].height/2)-(r0[1].top+r0[1].height/2))<6, r0[1].right<=r0[2].left+0.5, Math.round(rr(btn[0]).height)<=40];
+  const mb=q(e,'.modes button:not(.on)')[0]; const cs0=getComputedStyle(btn[0]), cm=getComputedStyle(mb);
+  out.same_style=[cs0.backgroundColor===cm.backgroundColor,cs0.borderRadius===cm.borderRadius,parseFloat(cs0.height)>=36,getComputedStyle(btn[1]).backgroundColor!==cs0.backgroundColor];
   btn[0].click(); btn[1].click(); btn[3].click();
   out.svc=JSON.parse(JSON.stringify(svc));
   const ev=[]; e.addEventListener('hass-action',x=>ev.push([x.detail.config.entity,x.detail.config.tap_action.action]));
@@ -185,6 +189,8 @@ def check3(r):
     eq("on state", r["on"], [False, True, False, False])
     eq("unavailable is disabled", r["disabled"], [False, False, False, True])
     eq("each button centers its icon and text in its column", r["centered"], "center")
+    eq("icon, name and state on one line", r["one_line"], [True, True, True])
+    eq("same pill style as the mode buttons (background, radius, min height; on is tinted)", r["same_style"], [True, True, True, True])
     eq("two columns", r["cols"], "repeat(2, minmax(0px, 1fr))")
     eq("tap toggles; disabled does nothing", r["svc"], [["homeassistant", "toggle", {"entity_id": "switch.main"}], ["homeassistant", "toggle", {"entity_id": "switch.rain"}]])
     eq("non-toggle domain opens more-info", r["more_info"], [["sensor.x", "more-info"]])
