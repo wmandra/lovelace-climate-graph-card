@@ -123,6 +123,82 @@ EVALUATE2 = """async()=>{
   return out}"""
 
 
+EVALUATE3 = """async()=>{
+  const S=(s,a={})=>({state:String(s),attributes:a});
+  const attrs={hvac_modes:['off','heat'],min_temp:50,max_temp:90,current_temperature:69,temperature:69,supported_features:1};
+  const svc=[];
+  const hass={config:{unit_system:{temperature:'\u00b0F'}},states:{'climate.main':S('heat',attrs),
+    'switch.main':S('off',{friendly_name:'Main Head'}),'switch.rain':S('on',{friendly_name:'Rain Head',icon:'mdi:waves'}),
+    'sensor.x':S('7',{friendly_name:'Sensor X'}),'light.gone':S('unavailable',{friendly_name:'Gone'})},
+    callWS:async(m)=>{const o={};for(const id of m.entity_ids)o[id]=[];return o},callService:(d,s,x)=>svc.push([d,s,x])};
+  const mk=async(cfg,h=hass)=>{const x=document.createElement('climate-graph-card');document.body.appendChild(x);x.setConfig(cfg);x.hass=h;await new Promise(r=>setTimeout(r,150));return x};
+  const q=(e,s)=>[...e.shadowRoot.querySelectorAll(s)];
+  const out={};
+  let e=await mk({entity:'climate.main',show_graph:false,show_header:false,control_entities:['switch.main',{entity:'switch.rain',name:'Rain',icon:'mdi:shower'},'sensor.x','light.gone']});
+  const btn=q(e,'.ext');
+  out.count=btn.length;
+  out.names=btn.map(b=>b.querySelector('.p').textContent);
+  out.states=btn.map(b=>b.querySelector('.s').textContent);
+  out.icons=btn.map(b=>b.querySelector('ha-icon').getAttribute('icon'));
+  out.on=btn.map(b=>b.classList.contains('on'));
+  out.disabled=btn.map(b=>b.disabled);
+  out.cols=q(e,'.extras')[0].style.gridTemplateColumns;
+  out.centered=getComputedStyle(btn[0]).justifyContent;
+  btn[0].click(); btn[1].click(); btn[3].click();
+  out.svc=JSON.parse(JSON.stringify(svc));
+  const ev=[]; e.addEventListener('hass-action',x=>ev.push([x.detail.config.entity,x.detail.config.tap_action.action]));
+  btn[2].click();
+  out.more_info=ev.slice();
+  hass.states={...hass.states,'switch.main':S('on',{friendly_name:'Main Head'})}; e.hass={...hass};
+  out.live=[q(e,'.ext')[0].classList.contains('on'),q(e,'.ext')[0].querySelector('.s').textContent];
+  hass.formatEntityState=(st)=>'T:'+st.state; hass.states={...hass.states,'switch.main':S('off',{friendly_name:'Main Head'})}; e.hass={...hass};
+  out.formatted=q(e,'.ext')[0].querySelector('.s').textContent;
+  // custom tap_action replaces the toggle
+  svc.length=0; ev.length=0;
+  let f=await mk({entity:'climate.main',control_entities:[{entity:'switch.main',tap_action:{action:'navigate',navigation_path:'/x'}},{entity:'light.gone',tap_action:{action:'more-info'}}]});
+  f.addEventListener('hass-action',x=>ev.push([x.detail.config.entity,x.detail.config.tap_action.action]));
+  q(f,'.ext')[0].click(); q(f,'.ext')[1].click();
+  out.custom=[JSON.parse(JSON.stringify(svc)),ev.slice(),q(f,'.ext')[1].disabled];
+  out.one_col=(await mk({entity:'climate.main',control_entities:['switch.main']})).shadowRoot.querySelector('.extras').style.gridTemplateColumns;
+  const none=await mk({entity:'climate.main'});
+  out.none=[q(none,'.extras').length,none.getGridOptions().rows,none.getCardSize(),f.getGridOptions().rows,f.getCardSize()];
+  const tall=await mk({entity:'climate.main',show_graph:false,show_header:false,show_controls:false,control_entities:['switch.main']});
+  out.alone=[q(tall,'.controls').length,q(tall,'.extras').length,tall.getGridOptions().rows];
+  // missing entity: renders, disabled, no error
+  const miss=await mk({entity:'climate.main',control_entities:['switch.nope']});
+  out.missing=[q(miss,'.ext .p')[0].textContent,q(miss,'.ext')[0].disabled];
+  out.errors=[{control_entities:'switch.a'},{control_entities:['nope']},{control_entities:[{name:'x'}]},{control_entities:[5]},{control_entities:[null]}].map(c=>{try{document.createElement('climate-graph-card').setConfig({entity:'climate.main',...c});return 'no error'}catch(er){return er.message.startsWith('control_entities')?'error':er.message}});
+  out.empty_ok=(()=>{try{document.createElement('climate-graph-card').setConfig({entity:'climate.main',control_entities:[]});return 'ok'}catch(er){return er.message}})();
+  return out;
+}"""
+
+
+def check3(r):
+    f = []
+    def eq(name, got, want):
+        if got != want:
+            f.append(f"{name}\n   got  {got!r}\n   want {want!r}")
+    eq("extra buttons", r["count"], 4)
+    eq("names: friendly name unless overridden", r["names"], ["Main Head", "Rain", "Sensor X", "Gone"])
+    eq("state text under the name", r["states"], ["Off", "On", "7", "Unavailable"])
+    eq("icons: override, entity icon, domain default", r["icons"][:2] + [r["icons"][2]], ["mdi:toggle-switch-variant", "mdi:shower", "mdi:circle-outline"])
+    eq("on state", r["on"], [False, True, False, False])
+    eq("unavailable is disabled", r["disabled"], [False, False, False, True])
+    eq("each button centers its icon and text in its column", r["centered"], "center")
+    eq("two columns", r["cols"], "repeat(2, minmax(0px, 1fr))")
+    eq("tap toggles; disabled does nothing", r["svc"], [["homeassistant", "toggle", {"entity_id": "switch.main"}], ["homeassistant", "toggle", {"entity_id": "switch.rain"}]])
+    eq("non-toggle domain opens more-info", r["more_info"], [["sensor.x", "more-info"]])
+    eq("follows the entity", r["live"], [True, "On"])
+    eq("uses Home Assistant's state formatter", r["formatted"], "T:off")
+    eq("custom tap_action replaces the toggle", r["custom"], [[], [["switch.main", "navigate"], ["light.gone", "more-info"]], False])
+    eq("one item is one column", r["one_col"], "repeat(1, minmax(0px, 1fr))")
+    eq("no extras by default; size counts the row", r["none"], [0, 4, 4, 5, 5])
+    eq("extras alone", r["alone"], [0, 1, 1])
+    eq("missing entity: shows the id, disabled", r["missing"], ["switch.nope", True])
+    eq("bad control_entities are errors", r["errors"], ["error"] * 5)
+    eq("empty list is fine", r["empty_ok"], "ok")
+    return f
+
 def check(res, errs, res2):
     failures = []
 
@@ -199,8 +275,9 @@ async def main():
         await page.add_script_tag(content=JS)
         res = await page.evaluate(EVALUATE)
         res2 = await page.evaluate(EVALUATE2)
+        res3 = await page.evaluate(EVALUATE3)
         await browser.close()
-    failures = check(res, errs, res2)
+    failures = check(res, errs, res2) + check3(res3)
     for f in failures:
         print("FAIL", f)
     print("OK" if not failures else f"{len(failures)} failure(s)")

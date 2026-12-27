@@ -37,6 +37,12 @@
 //                                              #   mode buttons
 //   hvac_modes: [heat_cool, heat, cool, 'off'] # buttons; default: the entity's
 //                                              #   own modes
+//   control_entities:                         # extra buttons in a row under the
+//     - switch.shower_main_head               #   controls: an entity id or
+//     - entity: switch.shower_rain_head       #   { entity, name, icon, tap_action }.
+//       name: Rain head                       #   Tap toggles switches, lights, fans
+//       icon: mdi:shower                      #   and input_booleans; anything else
+//                                             #   opens more-info.
 //   header_tap_action / graph_tap_action / control_tap_action:
 //     action: more-info | navigate | perform-action | url | toggle | none
 //     Each applies to its whole section (the controls' own buttons still do
@@ -127,6 +133,16 @@ function splinePath(p, lo, hi) {
 }
 const linePath = (p) => p.map((q, i) => `${i ? "L" : "M"}${q[0]},${q[1]}`).join(" ");
 
+const TOGGLE_DOMAINS = ["switch", "light", "fan", "input_boolean", "humidifier", "siren"];
+const DOMAIN_ICONS = {
+  switch: "mdi:toggle-switch-variant",
+  light: "mdi:lightbulb",
+  fan: "mdi:fan",
+  input_boolean: "mdi:toggle-switch-variant",
+  humidifier: "mdi:air-humidifier",
+  siren: "mdi:bullhorn",
+};
+
 class ClimateGraphCard extends HTMLElement {
   constructor() {
     super();
@@ -156,6 +172,17 @@ class ClimateGraphCard extends HTMLElement {
       }
       return color ? null : toBands(fallback);
     };
+    const extras = [];
+    if (config.control_entities !== undefined && config.control_entities !== null) {
+      if (!Array.isArray(config.control_entities)) throw new Error("control_entities must be a list");
+      for (const it of config.control_entities) {
+        const o = typeof it === "string" ? { entity: it } : it;
+        if (!o || typeof o.entity !== "string" || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(o.entity)) {
+          throw new Error("control_entities: each item must be an entity id or an object with an 'entity'");
+        }
+        extras.push({ ...o });
+      }
+    }
     this._config = {
       show_header: true,
       show_graph: true,
@@ -177,6 +204,7 @@ class ClimateGraphCard extends HTMLElement {
       update_interval: 300,
       animation_duration: 1,
       ...config,
+      control_entities: extras,
       mode_colors: { ...MODE_COLORS, ...(config.mode_colors || {}) },
       _pBands: bands(config.primary_color_thresholds, INDOOR_BANDS, config.primary_color),
       _sBands: bands(config.secondary_color_thresholds, OUTDOOR_BANDS, config.secondary_color),
@@ -193,12 +221,16 @@ class ClimateGraphCard extends HTMLElement {
 
   getCardSize() {
     const c = this._config;
-    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0) || 1;
+    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0) + (c.control_entities.length ? 1 : 0) || 1;
   }
 
   getGridOptions() {
     const c = this._config;
-    const rows = (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0);
+    const rows =
+      (c.show_header ? 1 : 0) +
+      (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) +
+      (c.show_controls ? 1 : 0) +
+      (c.control_entities.length ? 1 : 0);
     return { columns: 12, rows: Math.max(1, rows) };
   }
 
@@ -221,6 +253,14 @@ class ClimateGraphCard extends HTMLElement {
       ? `<div class="controls${c.show_temperature_control ? "" : " modes-only"}">${
           c.show_temperature_control ? '<div class="temp"></div>' : ""
         }<div class="modes"></div></div>`
+      : "";
+    const extras = c.control_entities.length
+      ? `<div class="extras" style="grid-template-columns:repeat(${Math.min(c.control_entities.length, 2)},minmax(0,1fr))">${c.control_entities
+          .map(
+            (_, i) => `<button class="ext" data-i="${i}"><span class="shape"><ha-icon></ha-icon></span>
+          <span class="info"><span class="p"></span><span class="s"></span></span></button>`
+          )
+          .join("")}</div>`
       : "";
     this.shadowRoot.innerHTML = `
       <style>
@@ -260,8 +300,16 @@ class ClimateGraphCard extends HTMLElement {
           justify-content:center;--mdc-icon-size:20px;color:var(--primary-text-color);
           background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
         .modes button.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
+        .extras{display:grid;gap:8px 10px;padding:0 10px 8px}
+        .ext{display:flex;align-items:center;justify-content:center;gap:10.5px;min-width:0;padding:6px 10.5px;text-align:left;border-radius:12px;
+          color:var(--primary-text-color)}
+        .ext .info{min-width:0;display:flex;flex-direction:column}
+        .ext .shape{--mdc-icon-size:24px}
+        .ext.on .shape{color:var(--c)}
+        .ext.on{background:color-mix(in srgb,var(--c) 16%,transparent)}
+        .ext:disabled{cursor:default;opacity:.4}
       </style>
-      <ha-card>${header}${graph}${controls}</ha-card>`;
+      <ha-card>${header}${graph}${controls}${extras}</ha-card>`;
     const root = this.shadowRoot;
     this._svg = root.querySelector("svg");
     const section = (sel, tap, fallback) => {
@@ -282,6 +330,8 @@ class ClimateGraphCard extends HTMLElement {
         if (!e.target.closest("button")) this._act(k.action, c.entity);
       });
     }
+    const ext = root.querySelector(".extras");
+    if (ext) ext.addEventListener("click", (e) => this._extraClick(e));
     const temp = root.querySelector(".temp");
     if (temp) temp.addEventListener("click", (e) => this._tempClick(e));
     const modes = root.querySelector(".modes");
@@ -303,6 +353,19 @@ class ClimateGraphCard extends HTMLElement {
         composed: true,
       })
     );
+  }
+
+  _extraClick(e) {
+    const b = e.target.closest("button[data-i]");
+    if (!b || b.disabled) return;
+    const it = this._config.control_entities[Number(b.dataset.i)];
+    if (!it) return;
+    if (it.tap_action) return this._act(it.tap_action, it.entity);
+    if (TOGGLE_DOMAINS.includes(it.entity.split(".")[0])) {
+      this._hass.callService("homeassistant", "toggle", { entity_id: it.entity });
+    } else {
+      this._act({ action: "more-info" }, it.entity);
+    }
   }
 
   _modeClick(e) {
@@ -396,13 +459,14 @@ class ClimateGraphCard extends HTMLElement {
     this._hass = hass;
     if (!this._config) return;
     const c = this._config;
-    const ids = [c.entity, c.primary_temperature_entity, c.secondary_temperature_entity, c.primary_temperature_icon_entity, c.secondary_temperature_icon_entity].filter(Boolean);
+    const ids = [c.entity, c.primary_temperature_entity, c.secondary_temperature_entity, c.primary_temperature_icon_entity, c.secondary_temperature_icon_entity, ...c.control_entities.map((x) => x.entity)].filter(Boolean);
     const now = ids.map((id) => hass.states[id]);
     const changed = !this._seen.length || now.some((st, i) => st !== this._seen[i]);
     this._seen = now;
     if (changed) {
       this._renderHeader();
       this._renderControls();
+      this._renderExtras();
       if (this._drawn) this._draw();
     }
     if (c.show_graph && !this._fetching && (Date.now() - this._fetched) / 1000 >= c.update_interval) this._fetch();
@@ -516,6 +580,29 @@ class ClimateGraphCard extends HTMLElement {
       )
       .join("");
     if (modes.innerHTML !== mhtml) modes.innerHTML = mhtml;
+  }
+
+  _renderExtras() {
+    const root = this.shadowRoot;
+    this._config.control_entities.forEach((it, i) => {
+      const b = root.querySelector(`.ext[data-i="${i}"]`);
+      if (!b) return;
+      const st = this._hass.states[it.entity];
+      const domain = it.entity.split(".")[0];
+      const name = it.name !== undefined ? it.name : (st && st.attributes.friendly_name) || it.entity;
+      const icon = it.icon || (st && st.attributes.icon) || DOMAIN_ICONS[domain] || "mdi:circle-outline";
+      let text = "";
+      if (st) text = this._hass.formatEntityState ? this._hass.formatEntityState(st) : st.state.charAt(0).toUpperCase() + st.state.slice(1);
+      const on = !!st && st.state === "on";
+      const dead = !st || st.state === "unavailable";
+      b.classList.toggle("on", on);
+      b.style.setProperty("--c", "var(--state-active-color, var(--primary-color))");
+      b.disabled = dead && !it.tap_action;
+      const ic = b.querySelector("ha-icon");
+      if (ic.getAttribute("icon") !== icon) ic.setAttribute("icon", icon);
+      b.querySelector(".p").textContent = name;
+      b.querySelector(".s").textContent = text;
+    });
   }
 
   // ------------------------------------------------------------------- graph

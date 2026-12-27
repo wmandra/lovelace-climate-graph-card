@@ -90,6 +90,7 @@ graph_tap_action:
 | `show_state` | `false` | Show the climate entity's state (Heat, Off, ...) in the first tile, in the same style as the label. It goes under the label, or directly under the temperature when the label is empty (`primary_name: ''`). |
 | `show_temperature_control` | `true` | Show the target temperature buttons. Set to `false` to keep only the HVAC mode buttons, which then use the full width. |
 | `hvac_modes` | the entity's modes | List and order of mode buttons, for example `[heat_cool, heat, cool, "off"]`. |
+| `control_entities` | none | Extra buttons in a row under the controls, for example a shower's head switches. Each item is an entity id or `{entity, name, icon, tap_action}`. A button shows the icon, the name (the friendly name unless overridden) and the state, centered in its column, two to a row, and is highlighted while the entity is `on`. Tapping toggles switches, lights, fans, humidifiers, sirens and input booleans; any other entity opens more-info; a `tap_action` replaces either. Unavailable entities are dimmed and disabled. The row works with the other sections hidden. YAML only; the visual editor does not list it. |
 | `header_tap_action` | `more-info` | Action for the whole header. |
 | `graph_tap_action` | `none` | Action for the whole graph. |
 | `control_tap_action` | `none` | Action for the empty space in the controls section. The buttons keep their own behavior. |
@@ -143,3 +144,17 @@ primary_color_thresholds:
 ---
 
 Developed with the assistance of Claude.ai.
+
+### Extra control buttons
+
+```yaml
+type: custom:climate-graph-card
+entity: climate.master_bathroom_moen_shower
+show_graph: false
+show_temperature_control: false
+control_entities:
+  - switch.master_bathroom_moen_shower_main_head
+  - entity: switch.master_bathroom_moen_shower_rain_head
+    name: Rain head
+    icon: mdi:shower
+```
