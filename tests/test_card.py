@@ -164,6 +164,20 @@ EVALUATE3 = """async()=>{
   q(f,'.ext')[0].click(); q(f,'.ext')[1].click();
   out.custom=[JSON.parse(JSON.stringify(svc)),ev.slice(),q(f,'.ext')[1].disabled];
   out.one_col=(await mk({entity:'climate.main',control_entities:['switch.main']})).shadowRoot.querySelector('.extras').style.gridTemplateColumns;
+  // header temperature size and units
+  const hz=async(cfg)=>{const x=await mk({entity:'climate.main',primary_temperature_entity:'sensor.in',secondary_temperature_entity:'sensor.out',show_graph:false,...cfg});const p=q(x,'.tile .p');return {txt:p.map(n=>n.textContent),fs:p.map(n=>getComputedStyle(n).fontSize),nm:q(x,'.tile .n').map(n=>getComputedStyle(n).fontSize),val:q(x,'.val').map(n=>getComputedStyle(n).fontSize)}};
+  hass.states={...hass.states,'sensor.in':S(71.2,{unit_of_measurement:'\u00b0F'}),'sensor.out':S(41.3,{unit_of_measurement:'\u00b0F'})};
+  out.sz_default=await hz({});
+  out.sz_num=(await hz({temperature_size:22})).fs;
+  out.sz_text=(await hz({temperature_size:'1.5rem'})).fs;
+  out.sz_numtext=(await hz({temperature_size:'18'})).fs;
+  out.sz_calc=(await hz({temperature_size:'calc(10px + 6px)'})).fs;
+  out.sz_other=await hz({temperature_size:30});
+  out.units_off=(await hz({show_units:false})).txt;
+  out.units_on=(await hz({show_units:true})).txt;
+  out.units_missing=await (async()=>{const x=await mk({entity:'climate.main',primary_temperature_entity:'sensor.nope',show_graph:false,show_units:false});return q(x,'.tile .p')[0].textContent})();
+  out.sz_errors=[{temperature_size:0},{temperature_size:-3},{temperature_size:'big'},{temperature_size:'12 px'},{temperature_size:{}},{temperature_size:true},{temperature_size:'0px'}].map(c=>{try{document.createElement('climate-graph-card').setConfig({entity:'climate.main',...c});return 'no error'}catch(er){return er.message.startsWith('temperature_size')?'error':er.message}});
+  out.sz_unset_ok=(()=>{try{document.createElement('climate-graph-card').setConfig({entity:'climate.main',temperature_size:null});document.createElement('climate-graph-card').setConfig({entity:'climate.main',temperature_size:''});return 'ok'}catch(er){return er.message}})();
   const none=await mk({entity:'climate.main'});
   out.none=[q(none,'.extras').length,none.getGridOptions().rows,none.getCardSize(),f.getGridOptions().rows,f.getCardSize()];
   const tall=await mk({entity:'climate.main',show_graph:false,show_header:false,show_controls:false,control_entities:['switch.main']});
@@ -197,6 +211,17 @@ def check3(r):
     eq("follows the entity", r["live"], [True, "On"])
     eq("uses Home Assistant's state formatter", r["formatted"], "T:off")
     eq("custom tap_action replaces the toggle", r["custom"], [[], [["switch.main", "navigate"], ["light.gone", "more-info"]], False])
+    eq("default header temperature size and units", [r["sz_default"]["fs"], r["sz_default"]["txt"]], [["14px", "14px"], ["71.2 \u00b0F", "41.3 \u00b0F"]])
+    eq("temperature_size: number is pixels", r["sz_num"], ["22px", "22px"])
+    eq("temperature_size: a CSS length", r["sz_text"], ["24px", "24px"])
+    eq("temperature_size: numeric text is pixels", r["sz_numtext"], ["18px", "18px"])
+    eq("temperature_size: calc()", r["sz_calc"], ["16px", "16px"])
+    eq("the size changes only the temperatures, not the labels or target values", [r["sz_other"]["nm"], r["sz_other"]["val"]], [["12px", "12px"], r["sz_default"]["val"]])
+    eq("show_units false hides the unit on both tiles", r["units_off"], ["71.2", "41.3"])
+    eq("show_units true keeps it", r["units_on"], ["71.2 \u00b0F", "41.3 \u00b0F"])
+    eq("no reading still shows a dash", r["units_missing"], "\u2014")
+    eq("bad temperature_size is an error", r["sz_errors"], ["error"] * 7)
+    eq("null or empty temperature_size is fine", r["sz_unset_ok"], "ok")
     eq("one item is one column", r["one_col"], "repeat(1, minmax(0px, 1fr))")
     eq("no extras by default; size counts the row", r["none"], [0, 4, 4, 5, 5])
     eq("extras alone", r["alone"], [0, 1, 1])
@@ -265,7 +290,7 @@ def check(res, errs, res2):
     eq("mode buttons still work", res2["no_temp_call"], ["climate", "set_hvac_mode", {"entity_id": "climate.main", "hvac_mode": "off"}])
     eq("mode buttons disabled when unavailable", res2["no_temp_unavailable"], True)
     eq("no temperature control, entity missing: renders empty without error", res2["no_temp_missing"], 0)
-    eq("editor has the new switches", res2["form"], ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control"])
+    eq("editor has the new switches", res2["form"], ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control", "show_units"])
     return failures
 
 

@@ -32,6 +32,10 @@
 //   show_state: false                          # header: the climate entity's
 //                                              #   state (Heat, Off...) under the
 //                                              #   first temperature's label
+//   show_units: true                           # header: false shows 71.0, not 71.0 °F
+//   temperature_size: 14                       # header temperature font size: px or a
+//                                              #   CSS length (theme variable:
+//                                              #   --climate-graph-card-temperature-size)
 //   show_temperature_control: true             # controls: the target temperature
 //                                              #   buttons; false keeps only the
 //                                              #   mode buttons
@@ -133,6 +137,27 @@ function splinePath(p, lo, hi) {
 }
 const linePath = (p) => p.map((q, i) => `${i ? "L" : "M"}${q[0]},${q[1]}`).join(" ");
 
+/* A font size: a number of pixels or a CSS length (px, rem, em, pt, %, vw, vh, calc(), var()...). Returns the CSS
+   value, or "" when it is not set. */
+function tempSize(value) {
+  if (value === undefined || value === null || value === "") return "";
+  const bad = () =>
+    new Error("temperature_size must be a number of pixels or a CSS length such as 18, \"1.2rem\" or \"calc(1rem + 2px)\"");
+  if (typeof value === "number") {
+    if (!(value > 0) || !Number.isFinite(value)) throw bad();
+    return `${value}px`;
+  }
+  if (typeof value !== "string") throw bad();
+  const t = value.trim();
+  if (/^(?:\d+\.?\d*|\.\d+)$/.test(t)) {
+    if (!(Number(t) > 0)) throw bad();
+    return `${Number(t)}px`;
+  }
+  if (/^(?:\d+\.?\d*|\.\d+)(?:px|rem|em|pt|%|vw|vh|vmin|vmax|dvh|svh|lvh)$/.test(t) && parseFloat(t) > 0) return t;
+  if (/^(?:calc|var|min|max|clamp)\(.+\)$/.test(t)) return t;
+  throw bad();
+}
+
 const TOGGLE_DOMAINS = ["switch", "light", "fan", "input_boolean", "humidifier", "siren"];
 const DOMAIN_ICONS = {
   switch: "mdi:toggle-switch-variant",
@@ -172,6 +197,7 @@ class ClimateGraphCard extends HTMLElement {
       }
       return color ? null : toBands(fallback);
     };
+    tempSize(config.temperature_size);
     const extras = [];
     if (config.control_entities !== undefined && config.control_entities !== null) {
       if (!Array.isArray(config.control_entities)) throw new Error("control_entities must be a list");
@@ -189,6 +215,7 @@ class ClimateGraphCard extends HTMLElement {
       show_controls: true,
       show_state: false,
       show_temperature_control: true,
+      show_units: true,
       primary_name: "Indoor",
       secondary_name: "Outdoor",
       hours_to_show: 24,
@@ -276,6 +303,7 @@ class ClimateGraphCard extends HTMLElement {
           justify-content:center;
           --mdc-icon-size:24px;color:rgb(var(--rgb-disabled,189,189,189))}
         .info{min-width:0;display:flex;flex-direction:column}
+        .tile .p{font-size:var(--climate-graph-card-temperature-size,14px)}
         .p{font-size:14px;font-weight:500;letter-spacing:.1px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
           color:var(--primary-text-color)}
         .s{font-size:12px;font-weight:400;letter-spacing:.4px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -311,6 +339,8 @@ class ClimateGraphCard extends HTMLElement {
       </style>
       <ha-card>${header}${graph}${controls}${extras}</ha-card>`;
     const root = this.shadowRoot;
+    const size = tempSize(c.temperature_size);
+    if (size) root.querySelector("ha-card").style.setProperty("--climate-graph-card-temperature-size", size);
     this._svg = root.querySelector("svg");
     const section = (sel, tap, fallback) => {
       const el = root.querySelector(sel);
@@ -452,7 +482,8 @@ class ClimateGraphCard extends HTMLElement {
   }
 
   _fmt(v, unit) {
-    return Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : "—";
+    if (!Number.isFinite(v)) return "—";
+    return this._config.show_units ? `${v.toFixed(1)} ${unit}` : v.toFixed(1);
   }
 
   set hass(hass) {
@@ -800,8 +831,10 @@ class ClimateGraphCard extends HTMLElement {
             { name: "show_controls", selector: { boolean: {} } },
             { name: "show_state", selector: { boolean: {} } },
             { name: "show_temperature_control", selector: { boolean: {} } },
+            { name: "show_units", selector: { boolean: {} } },
           ],
         },
+        { name: "temperature_size", selector: { text: {} } },
         { name: "hours_to_show", selector: { number: { min: 1, max: 168, mode: "box" } } },
       ],
     };
