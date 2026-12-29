@@ -92,7 +92,7 @@ graph_tap_action:
 | `temperature_size` | `14` | Font size of the temperatures in the header: a number of pixels or a CSS length such as `1.5rem` or `calc(1rem + 2px)`. The labels, the state and the target temperature keep their size. A theme can set `--climate-graph-card-temperature-size` instead; the option wins. |
 | `show_temperature_control` | `true` | Show the target temperature buttons. Set to `false` to keep only the HVAC mode buttons, which then use the full width. |
 | `hvac_modes` | the entity's modes | List and order of mode buttons, for example `[heat_cool, heat, cool, "off"]`. |
-| `control_entities` | none | Extra buttons in a row under the controls, for example a shower's head switches. Each item is an entity id or `{entity, name, icon, tap_action}`. Buttons use the same pill style as the HVAC mode buttons: the icon, the name (the friendly name unless overridden) and the state on one line, centered in the button, two to a row. A button is tinted like the active mode while the entity is `on`. Tapping toggles switches, lights, fans, humidifiers, sirens and input booleans; any other entity opens more-info; a `tap_action` replaces either. Unavailable entities are dimmed and disabled. The row works with the other sections hidden. YAML only; the visual editor does not list it. |
+| `control_entities` | none | Extra buttons in a row under the controls, for example a shower's head switches. Each item is an entity id or `{entity, name, icon, tap_action}`. Buttons use the same pill style as the HVAC mode buttons: the icon, the name (the friendly name unless overridden) and the state on one line, centered in the button, two to a row. A button is tinted like the active mode while the entity is `on`. Tapping toggles switches, lights, fans, humidifiers, sirens and input booleans; any other entity opens more-info; a `tap_action` replaces either. Unavailable entities are dimmed and disabled. The row works with the other sections hidden. The visual editor shows it as a YAML field, because an item can be a bare entity id or an object. |
 | `header_tap_action` | `more-info` | Action for the whole header. |
 | `graph_tap_action` | `none` | Action for the whole graph. |
 | `control_tap_action` | `none` | Action for the empty space in the controls section. The buttons keep their own behavior. |
@@ -138,6 +138,10 @@ primary_color_thresholds:
   - { below: 70, color: "#D2E5DE" }
   - { color: "#E37575" }
 ```
+
+## Visual editor
+
+The editor has the thermostat, the two temperature sensors and their labels at the top, then collapsible groups: Content (icons), Features (what to show, `hvac_modes`, `control_entities`), Graph, Appearance, Colors and Interactions. Every option can be edited there. `control_entities`, `mode_colors` and the two threshold lists are YAML fields inside the editor. `hvac_modes` is a multi-select of the standard modes; use YAML for a particular order. The card has a live preview in the card picker, using your first thermostat.
 
 ## License
 

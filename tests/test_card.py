@@ -119,7 +119,20 @@ EVALUATE2 = """async()=>{
   q(e,'.modes button')[1].click();out.no_temp_call=svc[svc.length-1];
   e.hass={...hass,states:{...hass.states,'climate.main':S('unavailable',{})}};out.no_temp_unavailable=q(e,'.modes button').every(b=>b.disabled);
   e.hass={...hass,states:{}};out.no_temp_missing=q(e,'.modes button').length;
-  out.form=customElements.get('climate-graph-card').getConfigForm().schema.find(s=>s.type==='grid').schema.map(f=>f.name);
+  {const C=customElements.get('climate-graph-card');const form=C.getConfigForm();
+   const names=(sch)=>sch.flatMap(i=>i.schema?names(i.schema):[i.name]);
+   const sec=form.schema.filter(i=>i.type==='expandable');
+   out.groups=sec.map(i=>[i.name,i.title,i.flatten===true,i.schema.map(f=>f.name)]);
+   out.top=form.schema.filter(i=>i.type!=='expandable').map(i=>i.name);
+   out.labels=['entity','fill','show_header','mode_colors','control_tap_action','nothing_known'].map(n=>form.computeLabel({name:n}));
+   out.help=[form.computeHelper({name:'hvac_modes'})!==undefined,form.computeHelper({name:'entity'})===undefined];
+   out.noHelpCrash=sec.map(i=>form.computeHelper({name:i.name}));
+   out.preview=(window.customCards.find(c=>c.type==='climate-graph-card')||{}).preview;
+   const CS=(n,a)=>({state:'heat',attributes:a||{}});
+   out.stubs={none:C.getStubConfig({states:{}}),nohass:C.getStubConfig(),
+     first:C.getStubConfig({states:{'light.x':CS(),'climate.a':CS(),'climate.c':CS(),'climate.b':CS()}}),
+     withTemp:C.getStubConfig({states:{'climate.a':CS(0,{}),'climate.b':CS(0,{current_temperature:70})}})};}
+  out.form=[];
   return out}"""
 
 
@@ -290,7 +303,20 @@ def check(res, errs, res2):
     eq("mode buttons still work", res2["no_temp_call"], ["climate", "set_hvac_mode", {"entity_id": "climate.main", "hvac_mode": "off"}])
     eq("mode buttons disabled when unavailable", res2["no_temp_unavailable"], True)
     eq("no temperature control, entity missing: renders empty without error", res2["no_temp_missing"], 0)
-    eq("editor has the new switches", res2["form"], ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control", "show_units"])
+    eq("editor top fields", res2["top"], ["entity", "primary_temperature_entity", "secondary_temperature_entity", "primary_name", "secondary_name"])
+    eq("editor groups", res2["groups"], [
+        ["content", "Content", True, ["primary_temperature_icon", "secondary_temperature_icon", "primary_temperature_icon_entity", "secondary_temperature_icon_entity"]],
+        ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control", "show_units", "hvac_modes", "control_entities"]],
+        ["graph", "Graph", True, ["hours_to_show", "points_per_hour", "update_interval", "separate_axes", "fill", "smoothing", "animate", "animation_duration"]],
+        ["appearance", "Appearance", True, ["temperature_size", "transparent", "height", "line_width", "border_radius"]],
+        ["colors", "Colors", True, ["primary_color", "secondary_color", "mode_colors", "primary_color_thresholds", "secondary_color_thresholds"]],
+        ["interactions", "Interactions", True, ["header_tap_action", "graph_tap_action", "control_tap_action"]],
+    ])
+    eq("editor labels", res2["labels"], ["Thermostat", "Fill under the lines", "Show the temperatures", "Colors per HVAC mode", "Controls tap action", "Nothing known"])
+    eq("editor help text where useful", res2["help"], [True, True])
+    eq("preview enabled", res2["preview"], True)
+    eq("preview uses the first thermostat, preferring one with a temperature", [res2["stubs"]["first"], res2["stubs"]["withTemp"]], [{"entity": "climate.a"}, {"entity": "climate.b"}])
+    eq("preview without thermostats keeps the empty entity", [res2["stubs"]["none"], res2["stubs"]["nohass"]], [{"entity": ""}] * 2)
     return failures
 
 

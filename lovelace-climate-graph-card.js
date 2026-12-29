@@ -815,6 +815,79 @@ class ClimateGraphCard extends HTMLElement {
 
   // ------------------------------------------------------------ editor hooks
   static getConfigForm() {
+    const labels = {
+      entity: "Thermostat",
+      primary_temperature_entity: "First temperature sensor",
+      secondary_temperature_entity: "Second temperature sensor",
+      primary_name: "First label",
+      secondary_name: "Second label",
+      primary_temperature_icon: "First icon",
+      secondary_temperature_icon: "Second icon",
+      primary_temperature_icon_entity: "First icon from entity",
+      secondary_temperature_icon_entity: "Second icon from entity",
+      show_header: "Show the temperatures",
+      show_graph: "Show the graph",
+      show_controls: "Show the controls",
+      show_state: "Show the thermostat state",
+      show_temperature_control: "Show the target temperature buttons",
+      show_units: "Show units",
+      hvac_modes: "Mode buttons",
+      control_entities: "Extra buttons",
+      hours_to_show: "Hours to show",
+      points_per_hour: "Points per hour",
+      update_interval: "Refresh every (seconds)",
+      separate_axes: "Separate scales",
+      fill: "Fill under the lines",
+      smoothing: "Smooth lines",
+      animate: "Draw-in animation",
+      animation_duration: "Animation seconds per line",
+      temperature_size: "Temperature size",
+      transparent: "No card background",
+      height: "Graph height",
+      line_width: "Line width",
+      border_radius: "Graph corner radius",
+      mode_colors: "Colors per HVAC mode",
+      primary_color: "First line color",
+      secondary_color: "Second line color",
+      primary_color_thresholds: "First line color bands",
+      secondary_color_thresholds: "Second line color bands",
+      header_tap_action: "Header tap action",
+      graph_tap_action: "Graph tap action",
+      control_tap_action: "Controls tap action",
+    };
+    const helpers = {
+      primary_temperature_entity: "Replaces the thermostat's own reading for the first tile and line.",
+      secondary_temperature_entity: "Adds a second tile and line, such as an outdoor sensor.",
+      primary_name: "Default: Indoor. Empty text hides the label.",
+      secondary_name: "Default: Outdoor.",
+      primary_temperature_icon: "A fixed icon. Default: follows the HVAC mode.",
+      secondary_temperature_icon: "A fixed icon. Default: mdi:thermometer.",
+      primary_temperature_icon_entity: "Use this entity's own icon, such as a weather condition.",
+      secondary_temperature_icon_entity: "Use this entity's own icon, such as a weather condition.",
+      show_state: "Show Heat, Off and so on in the first tile.",
+      show_temperature_control: "Off keeps only the mode buttons.",
+      hvac_modes: "Which mode buttons to show. Leave empty for all the thermostat's modes. Use YAML to put them in a particular order.",
+      control_entities: "YAML list of extra buttons under the controls: an entity id, or entity, name, icon and tap_action.",
+      hours_to_show: "Default: 24.",
+      points_per_hour: "Averaging resolution. Default: 0.5.",
+      update_interval: "Default: 300.",
+      separate_axes: "Scale each line to the full graph height instead of sharing one scale.",
+      fill: "Default: fade.",
+      animation_duration: "Default: 1.",
+      temperature_size: "Pixels or a CSS length such as 1.5rem. Default: 14.",
+      transparent: "On removes the card background, shadow and border. Default: on.",
+      height: "In drawing units: the graph keeps a 500 by height shape and scales with the card width. Default: 95.",
+      line_width: "In the same drawing units. Default: 3.",
+      border_radius: "CSS radius of the graph area. Default: 0 0 25px 25px.",
+      mode_colors: "YAML map of HVAC mode to color, for example heat: '#FF6F22'.",
+      primary_color: "One color for the first line. The mode color wins over it.",
+      secondary_color: "One color for the second line.",
+      primary_color_thresholds: "YAML list of bands: the first whose below is above the value wins, and an entry without below covers the rest. The built-in bands assume Fahrenheit.",
+      secondary_color_thresholds: "YAML list of bands, as for the first line.",
+    };
+    const bool = (name) => ({ name, selector: { boolean: {} } });
+    const num = (name, min, max, extra = {}) => ({ name, selector: { number: { min, max, mode: "box", ...extra } } });
+    const group = (name, title, icon, schema) => ({ type: "expandable", name, title, icon, flatten: true, schema });
     return {
       schema: [
         { name: "entity", required: true, selector: { entity: { domain: "climate" } } },
@@ -822,26 +895,94 @@ class ClimateGraphCard extends HTMLElement {
         { name: "secondary_temperature_entity", selector: { entity: { domain: "sensor", device_class: "temperature" } } },
         { name: "primary_name", selector: { text: {} } },
         { name: "secondary_name", selector: { text: {} } },
-        {
-          type: "grid",
-          name: "",
-          schema: [
-            { name: "show_header", selector: { boolean: {} } },
-            { name: "show_graph", selector: { boolean: {} } },
-            { name: "show_controls", selector: { boolean: {} } },
-            { name: "show_state", selector: { boolean: {} } },
-            { name: "show_temperature_control", selector: { boolean: {} } },
-            { name: "show_units", selector: { boolean: {} } },
-          ],
-        },
-        { name: "temperature_size", selector: { text: {} } },
-        { name: "hours_to_show", selector: { number: { min: 1, max: 168, mode: "box" } } },
+        group("content", "Content", "mdi:text", [
+          { name: "primary_temperature_icon", selector: { icon: {} } },
+          { name: "secondary_temperature_icon", selector: { icon: {} } },
+          { name: "primary_temperature_icon_entity", selector: { entity: {} } },
+          { name: "secondary_temperature_icon_entity", selector: { entity: {} } },
+        ]),
+        group("features", "Features", "mdi:tune-variant", [
+          bool("show_header"),
+          bool("show_graph"),
+          bool("show_controls"),
+          bool("show_state"),
+          bool("show_temperature_control"),
+          bool("show_units"),
+          {
+            name: "hvac_modes",
+            selector: {
+              select: {
+                multiple: true,
+                mode: "dropdown",
+                options: [
+                  { value: "off", label: "Off" },
+                  { value: "heat", label: "Heat" },
+                  { value: "cool", label: "Cool" },
+                  { value: "heat_cool", label: "Heat/Cool" },
+                  { value: "auto", label: "Auto" },
+                  { value: "dry", label: "Dry" },
+                  { value: "fan_only", label: "Fan only" },
+                ],
+              },
+            },
+          },
+          { name: "control_entities", selector: { object: {} } },
+        ]),
+        group("graph", "Graph", "mdi:chart-line", [
+          num("hours_to_show", 1, 168),
+          num("points_per_hour", 0.1, 60, { step: 0.1 }),
+          num("update_interval", 10, 86400, { unit_of_measurement: "s" }),
+          bool("separate_axes"),
+          {
+            name: "fill",
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: [
+                  { value: "fade", label: "Fade" },
+                  { value: "true", label: "Solid" },
+                  { value: "false", label: "None" },
+                ],
+              },
+            },
+          },
+          bool("smoothing"),
+          bool("animate"),
+          num("animation_duration", 0, 10, { step: 0.1, unit_of_measurement: "s" }),
+        ]),
+        group("appearance", "Appearance", "mdi:palette-outline", [
+          { name: "temperature_size", selector: { text: {} } },
+          bool("transparent"),
+          num("height", 20, 400),
+          num("line_width", 1, 20, { step: 0.5 }),
+          { name: "border_radius", selector: { text: {} } },
+        ]),
+        group("colors", "Colors", "mdi:palette", [
+          { name: "primary_color", selector: { ui_color: {} } },
+          { name: "secondary_color", selector: { ui_color: {} } },
+          { name: "mode_colors", selector: { object: {} } },
+          { name: "primary_color_thresholds", selector: { object: {} } },
+          { name: "secondary_color_thresholds", selector: { object: {} } },
+        ]),
+        group("interactions", "Interactions", "mdi:gesture-tap", [
+          { name: "header_tap_action", selector: { ui_action: {} } },
+          { name: "graph_tap_action", selector: { ui_action: {} } },
+          { name: "control_tap_action", selector: { ui_action: {} } },
+        ]),
       ],
+      computeLabel: (item) => labels[item.name] || (item.name ? item.name.replace(/_/g, " ").replace(/^\w/, (m) => m.toUpperCase()) : ""),
+      computeHelper: (item) => helpers[item.name],
     };
   }
 
-  static getStubConfig() {
-    return { entity: "" };
+  /* The card picker previews the card with the first thermostat. */
+  static getStubConfig(hass) {
+    const ids = Object.keys((hass && hass.states) || {}).filter((id) => id.startsWith("climate.")).sort();
+    const withTemp = ids.find((id) => {
+      const a = hass.states[id].attributes || {};
+      return a.current_temperature !== undefined && a.current_temperature !== null;
+    });
+    return { entity: withTemp || ids[0] || "" };
   }
 }
 
@@ -854,4 +995,5 @@ window.customCards.push({
   type: "climate-graph-card",
   name: "Climate Graph Card",
   description: "Thermostat header, temperature history graph and controls in one card.",
+  preview: true,
 });
