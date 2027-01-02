@@ -388,8 +388,9 @@ class ClimateGraphCard extends HTMLElement {
           --cgc-btn-bg:var(--climate-graph-card-button-background,rgba(var(--rgb-primary-text-color,255,255,255),.05));
           --cgc-radius:var(--climate-graph-card-button-radius,var(--ha-border-radius-lg,12px));
           --cgc-active:var(--climate-graph-card-active-color,var(--state-active-color,var(--primary-color)));
-          --cgc-sw-w:var(--climate-graph-card-switch-width,calc(var(--ha-space-10,40px) + var(--ha-space-1,4px)));
-          --cgc-sw-h:var(--climate-graph-card-switch-height,calc(var(--ha-space-6,24px) + var(--ha-space-1,4px)));${c.transparent ? "" : `
+          --cgc-sw-w:var(--climate-graph-card-switch-width,var(--ha-switch-width,48px));
+          --cgc-sw-h:var(--climate-graph-card-switch-height,var(--ha-switch-size,24px));
+          --cgc-sw-t:var(--climate-graph-card-switch-thumb-size,var(--ha-switch-thumb-size,18px));${c.transparent ? "" : `
           --cgc-bg:var(--climate-graph-card-background,var(--ha-card-background));--cgc-br:var(--climate-graph-card-border-radius,var(--ha-card-border-radius));
           --cgc-bw:var(--climate-graph-card-border-width,var(--ha-card-border-width));--cgc-bc:var(--climate-graph-card-border-color,var(--ha-card-border-color));
           --cgc-sh:var(--climate-graph-card-box-shadow,var(--ha-card-box-shadow));--cgc-bf:var(--climate-graph-card-backdrop-filter,var(--ha-card-backdrop-filter))`}}
@@ -425,14 +426,22 @@ class ClimateGraphCard extends HTMLElement {
         .top>.toggles{flex:0 0 auto;margin-left:auto}
         .top:not(:last-child){margin-bottom:var(--ha-space-3,12px)}
         .toggles{display:flex;flex-direction:column;gap:var(--ha-space-2,8px);padding:var(--ha-space-3,12px) var(--ha-space-4,16px) var(--ha-space-3,12px) var(--ha-space-2,8px)}
-        .tog{display:flex;align-items:center;gap:var(--ha-space-3,12px);--mdc-icon-size:24px;color:var(--climate-graph-card-toggle-icon-color,var(--cgc-text))}
-        .sw{position:relative;flex:none;width:var(--cgc-sw-w);height:var(--cgc-sw-h);border-radius:var(--ha-border-radius-pill,9999px);
-          background:var(--climate-graph-card-switch-track-color,var(--ha-color-fill-neutral-normal-resting,rgba(127,127,127,.35)));transition:background-color .2s}
-        .knob{position:absolute;top:50%;left:var(--ha-space-1,4px);width:calc(var(--cgc-sw-h) - 2 * var(--ha-space-1,4px));height:calc(var(--cgc-sw-h) - 2 * var(--ha-space-1,4px));
+        .tog{display:flex;align-items:center;gap:var(--ha-space-3,12px);--mdc-icon-size:24px;
+          color:var(--climate-graph-card-toggle-icon-color,var(--state-inactive-color,var(--cgc-text2)))}
+        .tog.on{color:var(--climate-graph-card-toggle-icon-on-color,var(--state-switch-active-color,var(--state-active-color,var(--primary-color))))}
+        .sw{position:relative;box-sizing:border-box;flex:none;width:var(--cgc-sw-w);height:var(--cgc-sw-h);border-radius:var(--ha-border-radius-pill,9999px);
+          border:var(--ha-border-width-s,1px) solid var(--climate-graph-card-switch-border-color,var(--ha-switch-border-color,var(--ha-color-border-neutral-normal,rgba(127,127,127,.5))));
+          background:var(--climate-graph-card-switch-track-color,var(--ha-switch-background-color,var(--ha-color-fill-disabled-quiet-resting,rgba(127,127,127,.35))));transition:background-color .2s,border-color .2s}
+        .knob{position:absolute;box-sizing:border-box;top:50%;left:calc((var(--cgc-sw-h) - var(--cgc-sw-t)) / 2 - var(--ha-border-width-s,1px));width:var(--cgc-sw-t);height:var(--cgc-sw-t);
           border-radius:50%;transform:translateY(-50%);transition:left .2s;
-          background:var(--climate-graph-card-switch-knob-color,var(--ha-color-on-neutral-quiet,#9e9e9e))}
-        .tog.on .sw{background:var(--climate-graph-card-switch-on-track-color,var(--cgc-active))}
-        .tog.on .knob{left:calc(100% - var(--cgc-sw-h) + var(--ha-space-1,4px));background:var(--climate-graph-card-switch-on-knob-color,var(--text-primary-color,#fff))}
+          border:var(--ha-border-width-s,1px) solid var(--climate-graph-card-switch-knob-border-color,var(--ha-switch-thumb-border-color,var(--ha-color-on-neutral-normal,#9e9e9e)));
+          box-shadow:var(--climate-graph-card-switch-knob-shadow,var(--ha-switch-thumb-box-shadow,var(--ha-box-shadow-s,none)));
+          background:var(--climate-graph-card-switch-knob-color,var(--ha-switch-thumb-background-color,var(--ha-color-on-neutral-normal,#9e9e9e)))}
+        .tog.on .sw{background:var(--climate-graph-card-switch-on-track-color,var(--ha-switch-checked-background-color,var(--ha-color-fill-primary-normal-resting,var(--primary-color))));
+          border-color:var(--climate-graph-card-switch-on-border-color,var(--ha-switch-checked-border-color,var(--ha-color-border-primary-loud,var(--primary-color))))}
+        .tog.on .knob{left:calc(100% - var(--cgc-sw-t) - (var(--cgc-sw-h) - var(--cgc-sw-t)) / 2 + var(--ha-border-width-s,1px));
+          border-color:var(--climate-graph-card-switch-on-knob-border-color,var(--ha-switch-checked-thumb-border-color,var(--ha-color-on-primary-normal,var(--text-primary-color,#fff))));
+          background:var(--climate-graph-card-switch-on-knob-color,var(--ha-switch-checked-thumb-background-color,var(--ha-color-on-primary-normal,var(--text-primary-color,#fff))))}
         .graph{border-radius:${c.border_radius === undefined ? "var(--climate-graph-card-graph-border-radius,0 0 var(--ha-border-radius-3xl,25px) var(--ha-border-radius-3xl,25px))" : esc(c.border_radius)};overflow:hidden}
         .graph.tap{cursor:pointer}
         .header:not(:last-child){margin-bottom:17px}

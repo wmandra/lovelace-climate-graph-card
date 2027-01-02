@@ -328,6 +328,21 @@ EVALUATE4 = """async()=>{
   out.mixed=[q(mixed,'.ext').length,q(mixed,'.tog').length,q(mixed,'.ext')[0].dataset.i,q(mixed,'.tog')[0].dataset.i];
   mixed.hass={...hass};q(mixed,'.tog')[0].click();out.mixed_click=svc[svc.length-1];
   out.switch_colors=[cs(tg[1].querySelector('.sw'),'backgroundColor'),cs(tg[0].querySelector('.sw'),'backgroundColor')];
+  {
+    const R=document.documentElement.style,sw=(t)=>t.querySelector('.sw'),kb=(t)=>t.querySelector('.knob');
+    const set=(o)=>Object.entries(o).forEach(([k,v])=>R.setProperty(k,v));
+    set({'--ha-switch-background-color':'rgb(1, 1, 1)','--ha-switch-border-color':'rgb(2, 2, 2)','--ha-switch-thumb-background-color':'rgb(3, 3, 3)','--ha-switch-checked-background-color':'rgb(4, 4, 4)','--ha-switch-checked-border-color':'rgb(5, 5, 5)','--ha-switch-checked-thumb-background-color':'rgb(6, 6, 6)','--ha-switch-width':'60px','--ha-switch-size':'30px','--ha-switch-thumb-size':'20px','--state-inactive-color':'rgb(7, 7, 7)','--state-switch-active-color':'rgb(8, 8, 8)'});
+    await new Promise(r=>setTimeout(r,350));
+    const ha=[cs(sw(tg[0]),'backgroundColor'),cs(sw(tg[0]),'borderTopColor'),cs(kb(tg[0]),'backgroundColor'),cs(sw(tg[1]),'backgroundColor'),cs(sw(tg[1]),'borderTopColor'),cs(kb(tg[1]),'backgroundColor'),
+      cs(sw(tg[0]),'width'),cs(sw(tg[0]),'height'),cs(kb(tg[0]),'width'),cs(tg[0],'color'),cs(tg[1],'color')];
+    set({'--climate-graph-card-switch-on-track-color':'rgb(9, 9, 9)','--climate-graph-card-toggle-icon-on-color':'rgb(10, 10, 10)','--climate-graph-card-switch-thumb-size':'14px'});
+    await new Promise(r=>setTimeout(r,350));
+    const own=[cs(sw(tg[1]),'backgroundColor'),cs(tg[1],'color'),cs(kb(tg[1]),'width')];
+    // the on knob sits at the right end, the off knob at the left, both inside the track
+    const pos=[0,1].map(i=>{const a=sw(tg[i]).getBoundingClientRect(),b=kb(tg[i]).getBoundingClientRect();return [Math.round(b.left-a.left),Math.round(a.right-b.right)]});
+    ['--ha-switch-background-color','--ha-switch-border-color','--ha-switch-thumb-background-color','--ha-switch-checked-background-color','--ha-switch-checked-border-color','--ha-switch-checked-thumb-background-color','--ha-switch-width','--ha-switch-size','--ha-switch-thumb-size','--state-inactive-color','--state-switch-active-color','--climate-graph-card-switch-on-track-color','--climate-graph-card-toggle-icon-on-color','--climate-graph-card-switch-thumb-size'].forEach(k=>R.removeProperty(k));
+    out.switch_ha=ha;out.switch_own=own;out.switch_pos=pos;
+  }
 
   // theme variables
   const themed=await mk({entity:'climate.main',secondary_temperature_entity:'sensor.out',style:'thermostat',show_state:true});
@@ -425,6 +440,10 @@ def check4(r):
     eq("buttons and toggles mix, each keeps its list index", r["mixed"], [1, 1, "0", "1"])
     eq("a toggle in a mixed list toggles its own entity", r["mixed_click"], ["homeassistant", "toggle", {"entity_id": "switch.rain"}])
     eq("switch track: on uses the active color, off the neutral fill", r["switch_colors"][0] != r["switch_colors"][1], True)
+    eq("toggles follow HA's ha-switch and state color variables (track, border, knob, size, icon off/on)", r["switch_ha"],
+       ["rgb(1, 1, 1)", "rgb(2, 2, 2)", "rgb(3, 3, 3)", "rgb(4, 4, 4)", "rgb(5, 5, 5)", "rgb(6, 6, 6)", "60px", "30px", "20px", "rgb(7, 7, 7)", "rgb(8, 8, 8)"])
+    eq("toggles: a card variable beats the HA one", r["switch_own"], ["rgb(9, 9, 9)", "rgb(10, 10, 10)", "14px"])
+    eq("toggle knob: same gap to both ends, off left and on right", [r["switch_pos"][0][0] == r["switch_pos"][1][1], r["switch_pos"][0][0] > 0], [True, True])
     eq("theme variables: mode color, active text, button background, radius, height, label size, target size, header text size, text colors",
        r["themed"], ["rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", "5px", "61px", "19px", "33px", "21px", "rgb(10, 11, 12)", "rgb(13, 14, 15)"])
     eq("HA's state color is the fallback for a mode color", r["ha_state_color"], "rgb(20, 21, 22)")

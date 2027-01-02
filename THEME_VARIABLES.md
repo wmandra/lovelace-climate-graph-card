@@ -59,13 +59,20 @@ For `control_entities` items with `style: toggle`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `--climate-graph-card-toggle-icon-color` | `--climate-graph-card-text-color` | Icon color. |
-| `--climate-graph-card-switch-width` | `--ha-space-10` + `--ha-space-1` | Switch width. |
-| `--climate-graph-card-switch-height` | `--ha-space-6` + `--ha-space-1` | Switch height. |
-| `--climate-graph-card-switch-track-color` | `--ha-color-fill-neutral-normal-resting` | Track when off. |
-| `--climate-graph-card-switch-knob-color` | `--ha-color-on-neutral-quiet` | Knob when off. |
-| `--climate-graph-card-switch-on-track-color` | `--climate-graph-card-active-color` | Track when on. |
-| `--climate-graph-card-switch-on-knob-color` | `--text-primary-color` | Knob when on. |
+| `--climate-graph-card-toggle-icon-color` | `--state-inactive-color` | Icon color while the entity is off. |
+| `--climate-graph-card-toggle-icon-on-color` | `--state-switch-active-color`, then `--state-active-color` | Icon color while the entity is on. |
+| `--climate-graph-card-switch-width` | `--ha-switch-width` | Switch width. |
+| `--climate-graph-card-switch-height` | `--ha-switch-size` | Switch height. |
+| `--climate-graph-card-switch-thumb-size` | `--ha-switch-thumb-size` | Knob size. |
+| `--climate-graph-card-switch-track-color` | `--ha-switch-background-color` | Track when off. |
+| `--climate-graph-card-switch-border-color` | `--ha-switch-border-color` | Track border when off. |
+| `--climate-graph-card-switch-knob-color` | `--ha-switch-thumb-background-color` | Knob when off. |
+| `--climate-graph-card-switch-knob-border-color` | `--ha-switch-thumb-border-color` | Knob border when off. |
+| `--climate-graph-card-switch-knob-shadow` | `--ha-switch-thumb-box-shadow` | Knob shadow. |
+| `--climate-graph-card-switch-on-track-color` | `--ha-switch-checked-background-color` | Track when on. |
+| `--climate-graph-card-switch-on-border-color` | `--ha-switch-checked-border-color` | Track border when on. |
+| `--climate-graph-card-switch-on-knob-color` | `--ha-switch-checked-thumb-background-color` | Knob when on. |
+| `--climate-graph-card-switch-on-knob-border-color` | `--ha-switch-checked-thumb-border-color` | Knob border when on. |
 
 ## Card
 
