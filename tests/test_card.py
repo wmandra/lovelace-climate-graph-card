@@ -356,21 +356,20 @@ EVALUATE4 = """async()=>{
   const opt=await mk({entity:'climate.main',mode_colors:{cool:'rgb(30, 31, 32)'}},{...hass,states:{...hass.states,'climate.main':S('cool',attrs)}});
   out.option_color=cs(opt.shadowRoot.querySelector('.modes button.on'),'color');
   st.cssText='';
-  // not transparent: the card variables apply
+  // not transparent: the card sets no chrome of its own, so a style put on ha-card from outside (for example by a
+  // pop-in card, in a cascade layer) is what shows
   const opaque=await mk({entity:'climate.main',transparent:false});
-  document.documentElement.style.setProperty('--climate-graph-card-background','rgb(40, 41, 42)');
-  document.documentElement.style.setProperty('--climate-graph-card-border-radius','7px');
+  const oc=opaque.shadowRoot.querySelector('ha-card');
+  const layered=document.createElement('style');layered.textContent='@layer outside{ha-card{background:rgb(40, 41, 42);border:3px solid rgb(1, 2, 3);border-radius:7px;box-shadow:0 0 1px rgb(5, 6, 7);backdrop-filter:blur(2px)}}';
+  opaque.shadowRoot.insertBefore(layered,opaque.shadowRoot.firstChild);
   await new Promise(r=>setTimeout(r,60));
-  out.opaque=[cs(opaque.shadowRoot.querySelector('ha-card'),'backgroundColor'),cs(opaque.shadowRoot.querySelector('ha-card'),'borderTopLeftRadius')];
-  document.documentElement.style.cssText='';
+  out.opaque=[cs(oc,'backgroundColor'),cs(oc,'borderTopLeftRadius'),cs(oc,'borderTopWidth'),cs(oc,'boxShadow').includes('rgb(5, 6, 7)'),cs(oc,'backdropFilter')];
   const clear=await mk({entity:'climate.main'});
   out.transparent=cs(clear.shadowRoot.querySelector('ha-card'),'backgroundColor');
   document.documentElement.style.setProperty('--ha-card-backdrop-filter','blur(18px)');
-  const clear2=await mk({entity:'climate.main'});const opaque2=await mk({entity:'climate.main',transparent:false});
+  const clear2=await mk({entity:'climate.main'});
   await new Promise(r=>setTimeout(r,40));
-  out.backdrop=[cs(clear2.shadowRoot.querySelector('ha-card'),'backdropFilter'),cs(opaque2.shadowRoot.querySelector('ha-card'),'backdropFilter')];
-  document.documentElement.style.setProperty('--climate-graph-card-backdrop-filter','blur(3px)');await new Promise(r=>setTimeout(r,40));
-  out.backdrop_var=cs(opaque2.shadowRoot.querySelector('ha-card'),'backdropFilter');
+  out.backdrop=[cs(clear2.shadowRoot.querySelector('ha-card'),'backdropFilter')];
   document.documentElement.style.cssText='';
   // graph radius follows its variable; the option wins
   document.documentElement.style.setProperty('--climate-graph-card-graph-border-radius','3px');
@@ -416,8 +415,8 @@ def check4(r):
        r["themed"], ["rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", "5px", "61px", "19px", "33px", "21px", "rgb(10, 11, 12)", "rgb(13, 14, 15)"])
     eq("HA's state color is the fallback for a mode color", r["ha_state_color"], "rgb(20, 21, 22)")
     eq("a card option beats the theme and HA colors", r["option_color"], "rgb(30, 31, 32)")
-    eq("not transparent: background and radius variables apply", r["opaque"], ["rgb(40, 41, 42)", "7px"])
-    eq("transparent: no backdrop blur of its own even when the theme sets one; not transparent: the theme's blur, or the card variable", [r["backdrop"], r["backdrop_var"]], [["none", "blur(18px)"], "blur(3px)"])
+    eq("not transparent: a style from outside (a layered rule) is not beaten by the card's own", r["opaque"], ["rgb(40, 41, 42)", "7px", "3px", True, "blur(2px)"])
+    eq("transparent: no backdrop blur of its own even when the theme sets one", r["backdrop"], ["none"])
     eq("transparent stays transparent", r["transparent"], "rgba(0, 0, 0, 0)")
     eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
     eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])

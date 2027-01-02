@@ -342,14 +342,10 @@ class ClimateGraphCard extends HTMLElement {
   // --------------------------------------------------------------------- DOM
   _build() {
     const c = this._config;
-    const chrome = c.transparent
-      ? "background:transparent;box-shadow:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;"
-      : `background:var(--climate-graph-card-background,var(--ha-card-background,var(--card-background-color,#fff)));
-         box-shadow:var(--climate-graph-card-box-shadow,var(--ha-card-box-shadow,none));
-         backdrop-filter:var(--climate-graph-card-backdrop-filter,var(--ha-card-backdrop-filter,none));
-         -webkit-backdrop-filter:var(--climate-graph-card-backdrop-filter,var(--ha-card-backdrop-filter,none));
-         border:var(--climate-graph-card-border,var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#e0e0e0)));
-         border-radius:var(--climate-graph-card-border-radius,var(--ha-card-border-radius,var(--ha-border-radius-lg,12px)));`;
+    // Transparent: no chrome at all. Otherwise the card adds nothing: the background, border, radius, shadow and
+    // blur are Home Assistant's own ha-card ones (the theme's ha-card-* variables), so a style put on the card by
+    // something else, such as a pop-in card's panel style, is not fought by a rule of ours.
+    const chrome = c.transparent ? "background:transparent;box-shadow:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;" : "";
     const text = c.header_style === "text";
     const stacked = c.target_style === "stacked" && c.show_controls && c.show_temperature_control;
     const toggles = this._toggles();
