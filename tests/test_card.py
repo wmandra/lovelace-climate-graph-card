@@ -244,6 +244,8 @@ def check3(r):
     return f
 
 EVALUATE4 = """async()=>{
+  // a stand-in for HA's ha-card: it applies the theme's blur on itself, as the real one does from :host
+  if(!customElements.get('ha-card')){customElements.define('ha-card',class extends HTMLElement{constructor(){super();this.attachShadow({mode:'open'}).innerHTML='<style>:host{display:block;backdrop-filter:var(--ha-card-backdrop-filter,none)}</style><slot></slot>'}})}
   const S=(s,a={})=>({state:String(s),attributes:a});
   const attrs={hvac_modes:['off','heat','cool','heat_cool'],min_temp:50,max_temp:90,current_temperature:69,temperature:68,supported_features:1};
   const svc=[];
