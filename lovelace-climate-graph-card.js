@@ -342,9 +342,9 @@ class ClimateGraphCard extends HTMLElement {
   // --------------------------------------------------------------------- DOM
   _build() {
     const c = this._config;
-    // Transparent: no chrome at all. Otherwise the card adds nothing: the background, border, radius, shadow and
-    // blur are Home Assistant's own ha-card ones (the theme's ha-card-* variables), so a style put on the card by
-    // something else, such as a pop-in card's panel style, is not fought by a rule of ours.
+    // Transparent: no chrome at all. Otherwise the card never sets background, border, radius, shadow or blur
+    // itself: it only feeds its --climate-graph-card-* variables into Home Assistant's own --ha-card-* ones (see
+    // :host below), so a style put on the card by something else, such as a pop-in card's panel style, still wins.
     const chrome = c.transparent ? "background:transparent;box-shadow:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;" : "";
     const text = c.header_style === "text";
     const stacked = c.target_style === "stacked" && c.show_controls && c.show_temperature_control;
@@ -389,7 +389,11 @@ class ClimateGraphCard extends HTMLElement {
           --cgc-radius:var(--climate-graph-card-button-radius,var(--ha-border-radius-lg,12px));
           --cgc-active:var(--climate-graph-card-active-color,var(--state-active-color,var(--primary-color)));
           --cgc-sw-w:var(--climate-graph-card-switch-width,calc(var(--ha-space-10,40px) + var(--ha-space-1,4px)));
-          --cgc-sw-h:var(--climate-graph-card-switch-height,calc(var(--ha-space-6,24px) + var(--ha-space-1,4px)))}
+          --cgc-sw-h:var(--climate-graph-card-switch-height,calc(var(--ha-space-6,24px) + var(--ha-space-1,4px)));${c.transparent ? "" : `
+          --cgc-bg:var(--climate-graph-card-background,var(--ha-card-background));--cgc-br:var(--climate-graph-card-border-radius,var(--ha-card-border-radius));
+          --cgc-bw:var(--climate-graph-card-border-width,var(--ha-card-border-width));--cgc-bc:var(--climate-graph-card-border-color,var(--ha-card-border-color));
+          --cgc-sh:var(--climate-graph-card-box-shadow,var(--ha-card-box-shadow));--cgc-bf:var(--climate-graph-card-backdrop-filter,var(--ha-card-backdrop-filter))`}}
+        ${c.transparent ? "" : "ha-card{--ha-card-background:var(--cgc-bg);--ha-card-border-radius:var(--cgc-br);--ha-card-border-width:var(--cgc-bw);--ha-card-border-color:var(--cgc-bc);--ha-card-box-shadow:var(--cgc-sh);--ha-card-backdrop-filter:var(--cgc-bf)}"}
         ha-card{${chrome}overflow:hidden;display:flex;flex-direction:column;gap:0}
         button{font:inherit;color:inherit;border:none;margin:0;padding:0;cursor:pointer;background:none;
           -webkit-tap-highlight-color:transparent}

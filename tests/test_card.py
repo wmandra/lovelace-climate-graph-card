@@ -245,7 +245,7 @@ def check3(r):
 
 EVALUATE4 = """async()=>{
   // a stand-in for HA's ha-card: it applies the theme's blur on itself, as the real one does from :host
-  if(!customElements.get('ha-card')){customElements.define('ha-card',class extends HTMLElement{constructor(){super();this.attachShadow({mode:'open'}).innerHTML='<style>:host{display:block;backdrop-filter:var(--ha-card-backdrop-filter,none)}</style><slot></slot>'}})}
+  if(!customElements.get('ha-card')){customElements.define('ha-card',class extends HTMLElement{constructor(){super();this.attachShadow({mode:'open'}).innerHTML='<style>:host{display:block;backdrop-filter:var(--ha-card-backdrop-filter,none);background:var(--ha-card-background,none);border-radius:var(--ha-card-border-radius,0px);border:var(--ha-card-border-width,0px) solid var(--ha-card-border-color,transparent);box-shadow:var(--ha-card-box-shadow,none)}</style><slot></slot>'}})}
   const S=(s,a={})=>({state:String(s),attributes:a});
   const attrs={hvac_modes:['off','heat','cool','heat_cool'],min_temp:50,max_temp:90,current_temperature:69,temperature:68,supported_features:1};
   const svc=[];
@@ -364,6 +364,20 @@ EVALUATE4 = """async()=>{
   opaque.shadowRoot.insertBefore(layered,opaque.shadowRoot.firstChild);
   await new Promise(r=>setTimeout(r,60));
   out.opaque=[cs(oc,'backgroundColor'),cs(oc,'borderTopLeftRadius'),cs(oc,'borderTopWidth'),cs(oc,'boxShadow').includes('rgb(5, 6, 7)'),cs(oc,'backdropFilter')];
+  // the card's own variables reach HA's ha-card variables, and HA's own values still apply when they are not set
+  const rootst=document.documentElement.style;
+  rootst.setProperty('--ha-card-background','rgb(50, 51, 52)');
+  const fromHa=await mk({entity:'climate.main',transparent:false});await new Promise(r=>setTimeout(r,40));
+  out.ha_fallback=cs(fromHa.shadowRoot.querySelector('ha-card'),'backgroundColor');
+  rootst.setProperty('--climate-graph-card-background','rgb(60, 61, 62)');rootst.setProperty('--climate-graph-card-border-radius','9px');
+  rootst.setProperty('--climate-graph-card-border-width','2px');rootst.setProperty('--climate-graph-card-border-color','rgb(8, 9, 10)');
+  rootst.setProperty('--climate-graph-card-box-shadow','0 0 2px rgb(11, 12, 13)');rootst.setProperty('--climate-graph-card-backdrop-filter','blur(5px)');
+  await new Promise(r=>setTimeout(r,40));
+  const themedOpaque=(await mk({entity:'climate.main',transparent:false})).shadowRoot.querySelector('ha-card');
+  out.card_vars=[cs(themedOpaque,'backgroundColor'),cs(themedOpaque,'borderTopLeftRadius'),cs(themedOpaque,'borderTopWidth'),cs(themedOpaque,'borderTopColor'),cs(themedOpaque,'boxShadow').includes('rgb(11, 12, 13)'),cs(themedOpaque,'backdropFilter')];
+  const stillClear=(await mk({entity:'climate.main'})).shadowRoot.querySelector('ha-card');
+  out.card_vars_transparent=[cs(stillClear,'backgroundColor'),cs(stillClear,'backdropFilter')];
+  rootst.cssText='';
   const clear=await mk({entity:'climate.main'});
   out.transparent=cs(clear.shadowRoot.querySelector('ha-card'),'backgroundColor');
   document.documentElement.style.setProperty('--ha-card-backdrop-filter','blur(18px)');
@@ -417,6 +431,9 @@ def check4(r):
     eq("a card option beats the theme and HA colors", r["option_color"], "rgb(30, 31, 32)")
     eq("not transparent: a style from outside (a layered rule) is not beaten by the card's own", r["opaque"], ["rgb(40, 41, 42)", "7px", "3px", True, "blur(2px)"])
     eq("transparent: no backdrop blur of its own even when the theme sets one", r["backdrop"], ["none"])
+    eq("not transparent: HA's ha-card variables apply when the card's own are not set", r["ha_fallback"], "rgb(50, 51, 52)")
+    eq("not transparent: the card's background, radius, border, shadow and blur variables", r["card_vars"], ["rgb(60, 61, 62)", "9px", "2px", "rgb(8, 9, 10)", True, "blur(5px)"])
+    eq("transparent ignores them", r["card_vars_transparent"], ["rgba(0, 0, 0, 0)", "none"])
     eq("transparent stays transparent", r["transparent"], "rgba(0, 0, 0, 0)")
     eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
     eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])

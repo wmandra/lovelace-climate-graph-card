@@ -69,6 +69,15 @@ For `control_entities` items with `style: toggle`.
 
 ## Card
 
-The card adds no background, border, radius, shadow or blur of its own. With `transparent: true` (the default) it has none. With `transparent: false` it is a normal Home Assistant card, so the theme's `ha-card-*` variables apply, for example `ha-card-background`, `ha-card-border-radius` and `ha-card-backdrop-filter`.
+These apply only when `transparent: false`. With `transparent: true` (the default) the card has no background, border, shadow or blur. The card does not paint these itself: it passes them to Home Assistant's own `ha-card` variables, so a style put on the card from outside, such as a panel style, still wins over them.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `--climate-graph-card-background` | `--ha-card-background` | Card background. |
+| `--climate-graph-card-border-radius` | `--ha-card-border-radius` | Card corner radius. |
+| `--climate-graph-card-border-width` | `--ha-card-border-width` | Border width. |
+| `--climate-graph-card-border-color` | `--ha-card-border-color` | Border color. |
+| `--climate-graph-card-box-shadow` | `--ha-card-box-shadow` | Card shadow. |
+| `--climate-graph-card-backdrop-filter` | `--ha-card-backdrop-filter` | Blur behind the card. |
 
 [Back to the README](README.md)
