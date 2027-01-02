@@ -1,9 +1,79 @@
 # Climate graph card: theme variables
 
-Set these in a theme (under the theme's name in `themes.yaml`) or with card-mod. Each one falls back to the default shown, so you only set what you want to change. An option on the card wins over a theme variable where one is noted.
+Set these in a theme (under the theme's name in `themes.yaml`) or with card-mod. Theme values are strings, so write sizes and colors in quotes and leave off the `--`. Each variable falls back to the Home Assistant value shown, so you only set what you want to change. An option on the card wins over a theme variable where one is noted.
+
+## Text
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `--climate-graph-card-temperature-size` | `14px` | Font size of the temperatures in the header. The labels, the state and the target temperature keep their size. The `temperature_size` option wins. |
+| `--climate-graph-card-text-color` | `--primary-text-color` | Temperatures, target value and button text. |
+| `--climate-graph-card-secondary-text-color` | `--secondary-text-color` | Labels and the state under the temperatures. |
+| `--climate-graph-card-temperature-size` | `--ha-font-size-m` | Font size of the temperatures in the tile header. The `temperature_size` option wins. |
+| `--climate-graph-card-label-size` | `--ha-font-size-s` | Font size of the labels and the state in the tile header, and of the state on extra buttons. |
+| `--climate-graph-card-header-text-size` | `--ha-font-size-l` | Font size of the text header (`header_style: text`). |
+| `--climate-graph-card-target-size` | `--ha-font-size-m` (`--ha-font-size-3xl` when stacked) | Font size of the target temperature. |
+| `--climate-graph-card-mode-label-size` | `--ha-font-size-m` | Font size of the mode names (`mode_style: labeled`). |
+| `--climate-graph-card-button-text-size` | `--ha-font-size-m` | Font size of the names on extra buttons. |
+
+## Buttons
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `--climate-graph-card-button-background` | 5% of the text color | Background of the mode, target and extra buttons. |
+| `--climate-graph-card-button-text-color` | `--climate-graph-card-text-color` | Icon and text color of those buttons. |
+| `--climate-graph-card-button-radius` | `--ha-border-radius-lg` | Corner radius of those buttons. |
+| `--climate-graph-card-button-height` | `--ha-space-9` | Height of the target and extra buttons and of compact mode buttons. |
+| `--climate-graph-card-mode-button-height` | `--ha-space-9` (`--ha-space-12` when labeled) | Height of the mode buttons. |
+| `--climate-graph-card-mode-active-text-color` | `--text-primary-color` | Text and icon color of the active mode when `mode_active: solid`. |
+| `--climate-graph-card-active-color` | `--state-active-color`, then `--primary-color` | Color of an extra button or toggle that is on. |
+| `--climate-graph-card-icon-color` | `--rgb-disabled` | Color of the icons in the tile header. |
+
+## Mode colors
+
+Used for the line, the active mode button and the target value. The `mode_colors` option wins.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `--climate-graph-card-mode-heat-color` | `--state-climate-heat-color` | Heat. |
+| `--climate-graph-card-mode-cool-color` | `--state-climate-cool-color` | Cool. |
+| `--climate-graph-card-mode-fan-only-color` | `--state-climate-fan_only-color` | Fan only. |
+| `--climate-graph-card-mode-heat-cool-color` | `--state-climate-heat_cool-color`, then `--primary-color` | Heat/Cool. |
+| `--climate-graph-card-mode-auto-color` | `--state-climate-auto-color` | Auto. |
+| `--climate-graph-card-mode-dry-color` | `--state-climate-dry-color` | Dry. |
+| `--climate-graph-card-mode-off-color` | `--state-climate-off-color`, then `--disabled-text-color` | Off. |
+
+## Graph
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `--climate-graph-card-primary-line-color` | the temperature bands | Color of the first line when the mode does not set it. The `primary_color` option wins. |
+| `--climate-graph-card-secondary-line-color` | the temperature bands | Color of the second line. The `secondary_color` option wins. |
+| `--climate-graph-card-unavailable-color` | `--disabled-text-color` | Color of a line with no reading. |
+| `--climate-graph-card-graph-border-radius` | `0 0 var(--ha-border-radius-3xl) var(--ha-border-radius-3xl)` | Corner radius of the graph area. The `border_radius` option wins. |
+
+## Toggles
+
+For `control_entities` items with `style: toggle`.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `--climate-graph-card-toggle-icon-color` | `--climate-graph-card-text-color` | Icon color. |
+| `--climate-graph-card-switch-width` | `--ha-space-10` + `--ha-space-1` | Switch width. |
+| `--climate-graph-card-switch-height` | `--ha-space-6` + `--ha-space-1` | Switch height. |
+| `--climate-graph-card-switch-track-color` | `--ha-color-fill-neutral-normal-resting` | Track when off. |
+| `--climate-graph-card-switch-knob-color` | `--ha-color-on-neutral-quiet` | Knob when off. |
+| `--climate-graph-card-switch-on-track-color` | `--climate-graph-card-active-color` | Track when on. |
+| `--climate-graph-card-switch-on-knob-color` | `--text-primary-color` | Knob when on. |
+
+## Card
+
+These apply only when `transparent: false`. With `transparent: true` (the default) the card has no background, border or shadow.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `--climate-graph-card-background` | `--ha-card-background`, then `--card-background-color` | Card background. |
+| `--climate-graph-card-border` | `--ha-card-border-width` with `--ha-card-border-color` | Whole border. |
+| `--climate-graph-card-border-radius` | `--ha-card-border-radius` | Card corner radius. |
+| `--climate-graph-card-box-shadow` | `--ha-card-box-shadow` | Card shadow. |
 
 [Back to the README](README.md)

@@ -113,15 +113,58 @@ Tap actions use the standard Home Assistant action format (`more-info`,
 | `smoothing` | `true` | Smooth the lines. |
 | `animate` | `true` | Draw-in animation on first render. |
 | `animation_duration` | `1` | Seconds per line. The primary line draws first, then the secondary. |
-| `border_radius` | `0 0 25px 25px` | CSS `border-radius` of the graph area. The default keeps the top square so the graph joins the header, and rounds the bottom. |
+| `border_radius` | `0 0 24px 24px` | CSS `border-radius` of the graph area. The default keeps the top square so the graph joins the header, and rounds the bottom. |
 | `update_interval` | `300` | Seconds between history refreshes. |
 | `transparent` | `true` | No card background, shadow or border. |
+
+### Layout
+
+All of these default to the original look. `style: thermostat` turns on the four options under it for a one-line text header, a large target value with chevrons, and mode buttons with names. Each option can still be set on its own and wins over the preset.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `style` | `default` | `thermostat` is a preset for `header_style: text`, `target_style: stacked`, `mode_style: labeled` and `mode_active: solid`. |
+| `header_style` | `tiles` | `tiles` shows an icon with each temperature. `text` shows one centered line such as `Currently: 68.0 °F  Outdoor: 34.0 °F`, using the two labels. |
+| `target_style` | `buttons` | `buttons` puts − and + on each side of the value. `stacked` shows a large value with a chevron above and below it. With `stacked` the target sits beside the header when there is room and wraps below it when there is not. |
+| `mode_style` | `compact` | `compact` shows icons only. `labeled` adds the mode's name and makes the buttons taller. |
+| `mode_active` | `tint` | `tint` colors the active mode button's icon and tints its background. `solid` fills it with the mode's color. |
+
+```yaml
+type: custom:climate-graph-card
+entity: climate.great_room
+style: thermostat
+primary_name: Currently
+secondary_temperature_entity: sensor.outdoor_temperature
+show_graph: false
+```
+
+### Toggles
+
+An item in `control_entities` can set `style: toggle`. It then shows its icon and a switch at the right of the header, stacked one above the other, instead of a button under the controls. Items without a style are buttons as before, and the two can be mixed.
+
+```yaml
+type: custom:climate-graph-card
+entity: climate.master_bathroom_moen_shower
+style: thermostat
+header_style: tiles
+show_graph: false
+show_state: true
+show_temperature_control: false
+hvac_modes: [heat, "off"]
+control_entities:
+  - entity: switch.master_bathroom_moen_shower_main_head
+    icon: mdi:shower-head
+    style: toggle
+  - entity: switch.master_bathroom_moen_shower_rain_head
+    icon: mdi:shower
+    style: toggle
+```
 
 ### Colors
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `mode_colors` | heat `#FF6F22`, cool `#2196F3`, fan_only `#029688` | HVAC mode to color. Used for the first line and the active mode button. |
+| `mode_colors` | Home Assistant's climate state colors | HVAC mode to color. Used for the first line and the active mode button. Without it, the card uses its theme variable for the mode (`THEME_VARIABLES.md`), then Home Assistant's `--state-climate-*-color`. |
 | `primary_color` | none | Single color for the first line. |
 | `primary_color_thresholds` | built-in bands | Temperature bands: the first entry whose `below` is greater than the value wins, and an entry without `below` covers the rest. |
 | `secondary_color` | none | Single color for the second line. |
@@ -141,7 +184,7 @@ primary_color_thresholds:
 
 ## Visual editor
 
-The editor has the thermostat, the two temperature sensors and their labels at the top, then collapsible groups: Content (icons), Features (what to show, `hvac_modes`, `control_entities`), Graph, Appearance, Colors and Interactions. Every option can be edited there. `control_entities`, `mode_colors` and the two threshold lists are YAML fields inside the editor. `hvac_modes` is a multi-select of the standard modes; use YAML for a particular order. The card has a live preview in the card picker, using your first thermostat.
+The editor has the thermostat, the two temperature sensors and their labels at the top, then collapsible groups: Content (icons), Features (what to show, `hvac_modes`, `control_entities`), Layout (the preset and the four layout options), Graph, Appearance, Colors and Interactions. Every option can be edited there. `control_entities`, `mode_colors` and the two threshold lists are YAML fields inside the editor. `hvac_modes` is a multi-select of the standard modes; use YAML for a particular order. The card has a live preview in the card picker, using your first thermostat.
 
 ## License
 

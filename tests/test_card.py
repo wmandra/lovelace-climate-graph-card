@@ -37,8 +37,8 @@ EVALUATE = """async()=>{
           const out={calls:calls.map(c=>[c.entity_ids,c.minimal_response,c.no_attributes])};
           const q=(e,s)=>[...e.shadowRoot.querySelectorAll(s)];
           const txt=(e,s)=>q(e,s).map(x=>x.textContent);
-          out.A={tiles:q(A,'.tile').length,p:txt(A,'.p'),s:txt(A,'.s'),lines:q(A,'.line').map(l=>l.getAttribute('stroke')),vals:txt(A,'.val'),modes:q(A,'.modes button').map(b=>b.dataset.mode+(b.classList.contains('on')?'*':''))};
-          out.B={tiles:q(B,'.tile').length,p:txt(B,'.p'),s:txt(B,'.s'),icons:q(B,'ha-icon').slice(0,2).map(i=>i.getAttribute('icon')),lines:q(B,'.line').map(l=>l.getAttribute('stroke'))};
+          out.A={tiles:q(A,'.tile').length,p:txt(A,'.p'),s:txt(A,'.s'),lines:q(A,'.line').map(l=>getComputedStyle(l).stroke),vals:txt(A,'.val'),modes:q(A,'.modes button').map(b=>b.dataset.mode+(b.classList.contains('on')?'*':''))};
+          out.B={tiles:q(B,'.tile').length,p:txt(B,'.p'),s:txt(B,'.s'),icons:q(B,'ha-icon').slice(0,2).map(i=>i.getAttribute('icon')),lines:q(B,'.line').map(l=>getComputedStyle(l).stroke)};
           out.C={header:q(C,'.header').length,graph:q(C,'.graph').length,controls:q(C,'.controls').length};
           out.D={header:q(D,'.header').length,graph:q(D,'.graph').length,controls:q(D,'.controls').length};
           // controls
@@ -243,6 +243,160 @@ def check3(r):
     eq("empty list is fine", r["empty_ok"], "ok")
     return f
 
+EVALUATE4 = """async()=>{
+  const S=(s,a={})=>({state:String(s),attributes:a});
+  const attrs={hvac_modes:['off','heat','cool','heat_cool'],min_temp:50,max_temp:90,current_temperature:69,temperature:68,supported_features:1};
+  const svc=[];
+  const hass={config:{unit_system:{temperature:'\\u00b0F'}},localize:(k)=>k.endsWith('.heat_cool')?'Heat/Cool':'',
+    states:{'climate.main':S('heat',attrs),'sensor.out':S(34,{unit_of_measurement:'\\u00b0F'}),
+      'switch.main':S('off',{friendly_name:'Main'}),'switch.rain':S('on',{friendly_name:'Rain'})},
+    callWS:async(m)=>{const o={};for(const id of m.entity_ids)o[id]=[];return o},callService:(d,s,x)=>svc.push([d,s,x])};
+  const mk=async(cfg,h=hass)=>{const x=document.createElement('climate-graph-card');document.body.appendChild(x);x.setConfig(cfg);x.hass=h;await new Promise(r=>setTimeout(r,150));return x};
+  const q=(e,s)=>[...e.shadowRoot.querySelectorAll(s)];
+  const cs=(el,p)=>getComputedStyle(el)[p];
+  const out={};
+  const err=async(cfg)=>{try{const x=document.createElement('climate-graph-card');x.setConfig(cfg);return 'ok'}catch(e){return e.message}};
+
+  // defaults keep the original look
+  let e=await mk({entity:'climate.main',secondary_temperature_entity:'sensor.out'});
+  out.default_look=[q(e,'.header.text').length,q(e,'.top').length,q(e,'.temp.stacked').length,q(e,'.modes.labeled').length,q(e,'.modes.solid').length,q(e,'.lbl').length,q(e,'.graph').length,
+    cs(q(e,'.modes button')[0],'height'),cs(q(e,'.val')[0],'fontSize'),cs(q(e,'.tile .p')[0],'fontSize')];
+
+  // preset
+  e=await mk({entity:'climate.main',secondary_temperature_entity:'sensor.out',primary_name:'Currently',style:'thermostat'});
+  out.preset={text:q(e,'.header.text').length,stacked:q(e,'.temp.stacked').length,inTop:!!e.shadowRoot.querySelector('.top > .temp'),
+    labels:q(e,'.lbl').map(x=>x.textContent),solid:q(e,'.modes.solid').length,graph:q(e,'.graph').length,
+    val:q(e,'.val').map(x=>x.textContent),
+    shape:cs(q(e,'.shape')[0],'display'),
+    names:q(e,'.n').map(x=>getComputedStyle(x,'::after').content),
+    vals:q(e,'.p').map(x=>x.textContent),
+    controlsTemp:q(e,'.controls .temp').length};
+  const on=q(e,'.modes button.on')[0];
+  out.solid_active=[cs(on,'backgroundColor'),cs(on,'color'),cs(q(e,'.modes button')[0],'height')];
+  // stacked: up chevron first, down chevron last
+  const grp=q(e,'.temp .grp')[0];
+  out.stacked_order=[...grp.children].map(c=>c.tagName==='BUTTON'?c.dataset.dir:'val');
+  // the buttons still set the temperature
+  q(e,'.temp button[data-dir=inc]')[0].click();await new Promise(r=>setTimeout(r,1150));
+  out.stacked_service=svc[svc.length-1];
+  // options override the preset
+  e=await mk({entity:'climate.main',style:'thermostat',mode_active:'tint',header_style:'tiles'});
+  out.override=[q(e,'.header.text').length,q(e,'.modes.solid').length,q(e,'.modes.labeled').length];
+  // same row when wide, wrapped when narrow
+  e=await mk({entity:'climate.main',secondary_temperature_entity:'sensor.out',primary_name:'Currently',style:'thermostat',show_graph:false});
+  const row=(x)=>{const h=x.shadowRoot.querySelector('.top > .header').getBoundingClientRect(),t=x.shadowRoot.querySelector('.top > .temp').getBoundingClientRect();return Math.abs((h.top+h.height/2)-(t.top+t.height/2))<6};
+  e.parentNode.style.width='700px'; await new Promise(r=>setTimeout(r,60)); out.wide_same_row=row(e);
+  e.parentNode.style.width='260px'; await new Promise(r=>setTimeout(r,60)); out.narrow_wrapped=!row(e);
+  e.parentNode.style.width='';
+
+  // heat_cool range shows two stacked groups; units option
+  const a2={...attrs,target_temp_low:68,target_temp_high:74,temperature:null};
+  e=await mk({entity:'climate.main',target_style:'stacked',show_units:false},{...hass,states:{...hass.states,'climate.main':S('heat_cool',a2)}});
+  out.range=q(e,'.temp .val').map(x=>x.textContent);
+  out.labeled_localized=(await mk({entity:'climate.main',mode_style:'labeled'},{...hass,states:{...hass.states,'climate.main':S('heat_cool',a2)}})).shadowRoot.querySelectorAll('.lbl').length;
+  e=await mk({entity:'climate.main',mode_style:'labeled'});
+  out.labels=q(e,'.lbl').map(x=>x.textContent);
+
+  // toggles
+  e=await mk({entity:'climate.main',show_graph:false,show_temperature_control:false,hvac_modes:['heat','off'],control_entities:[{entity:'switch.main',icon:'mdi:shower-head',style:'toggle'},{entity:'switch.rain',style:'toggle'}]});
+  const tg=q(e,'.toggles .tog');
+  out.toggles={n:tg.length,on:tg.map(t=>t.classList.contains('on')),aria:tg.map(t=>t.getAttribute('aria-checked')),icon:tg[0].querySelector('ha-icon').getAttribute('icon'),
+    extras:q(e,'.extras').length,inTop:!!e.shadowRoot.querySelector('.top > .toggles'),
+    right:(()=>{const a=e.shadowRoot.querySelector('.toggles').getBoundingClientRect(),c=e.shadowRoot.querySelector('ha-card').getBoundingClientRect();return c.right-a.right<30})()};
+  tg[0].click();out.toggle_service=svc[svc.length-1];
+  const mixed=await mk({entity:'climate.main',control_entities:['switch.main',{entity:'switch.rain',style:'toggle'}]});
+  out.mixed=[q(mixed,'.ext').length,q(mixed,'.tog').length,q(mixed,'.ext')[0].dataset.i,q(mixed,'.tog')[0].dataset.i];
+  mixed.hass={...hass};q(mixed,'.tog')[0].click();out.mixed_click=svc[svc.length-1];
+  out.switch_colors=[cs(tg[1].querySelector('.sw'),'backgroundColor'),cs(tg[0].querySelector('.sw'),'backgroundColor')];
+
+  // theme variables
+  const themed=await mk({entity:'climate.main',secondary_temperature_entity:'sensor.out',style:'thermostat',show_state:true});
+  const st=document.documentElement.style;
+  st.setProperty('--climate-graph-card-mode-heat-color','rgb(1, 2, 3)');
+  st.setProperty('--climate-graph-card-mode-active-text-color','rgb(4, 5, 6)');
+  st.setProperty('--climate-graph-card-button-background','rgb(7, 8, 9)');
+  st.setProperty('--climate-graph-card-button-radius','5px');
+  st.setProperty('--climate-graph-card-mode-button-height','61px');
+  st.setProperty('--climate-graph-card-mode-label-size','19px');
+  st.setProperty('--climate-graph-card-target-size','33px');
+  st.setProperty('--climate-graph-card-header-text-size','21px');
+  st.setProperty('--climate-graph-card-text-color','rgb(10, 11, 12)');
+  st.setProperty('--climate-graph-card-secondary-text-color','rgb(13, 14, 15)');
+  st.setProperty('--climate-graph-card-secondary-line-color','rgb(16, 17, 18)');
+  await new Promise(r=>setTimeout(r,60));
+  const onb=themed.shadowRoot.querySelector('.modes button.on'),off=themed.shadowRoot.querySelector('.modes button:not(.on)');
+  out.themed=[cs(onb,'backgroundColor'),cs(onb,'color'),cs(off,'backgroundColor'),cs(off,'borderTopLeftRadius'),cs(off,'height'),cs(off.querySelector('.lbl'),'fontSize'),
+    cs(themed.shadowRoot.querySelector('.val'),'fontSize'),cs(themed.shadowRoot.querySelector('.header.text .p'),'fontSize'),cs(themed.shadowRoot.querySelector('.header.text .p'),'color'),cs(themed.shadowRoot.querySelector('.header.text .st'),'color')];
+  st.cssText='';
+  // HA's state color is used when the card variable is not set
+  st.setProperty('--state-climate-cool-color','rgb(20, 21, 22)');
+  const cool=await mk({entity:'climate.main'},{...hass,states:{...hass.states,'climate.main':S('cool',attrs)}});
+  out.ha_state_color=cs(cool.shadowRoot.querySelector('.modes button.on'),'color');
+  // a card option wins over both
+  const opt=await mk({entity:'climate.main',mode_colors:{cool:'rgb(30, 31, 32)'}},{...hass,states:{...hass.states,'climate.main':S('cool',attrs)}});
+  out.option_color=cs(opt.shadowRoot.querySelector('.modes button.on'),'color');
+  st.cssText='';
+  // not transparent: the card variables apply
+  const opaque=await mk({entity:'climate.main',transparent:false});
+  document.documentElement.style.setProperty('--climate-graph-card-background','rgb(40, 41, 42)');
+  document.documentElement.style.setProperty('--climate-graph-card-border-radius','7px');
+  await new Promise(r=>setTimeout(r,60));
+  out.opaque=[cs(opaque.shadowRoot.querySelector('ha-card'),'backgroundColor'),cs(opaque.shadowRoot.querySelector('ha-card'),'borderTopLeftRadius')];
+  document.documentElement.style.cssText='';
+  const clear=await mk({entity:'climate.main'});
+  out.transparent=cs(clear.shadowRoot.querySelector('ha-card'),'backgroundColor');
+  // graph radius follows its variable; the option wins
+  document.documentElement.style.setProperty('--climate-graph-card-graph-border-radius','3px');
+  const gr=await mk({entity:'climate.main'});const gopt=await mk({entity:'climate.main',border_radius:'9px'});
+  out.graph_radius=[cs(gr.shadowRoot.querySelector('.graph'),'borderBottomLeftRadius'),cs(gopt.shadowRoot.querySelector('.graph'),'borderBottomLeftRadius')];
+  document.documentElement.style.cssText='';
+  const gd=await mk({entity:'climate.main'});out.graph_radius_default=[cs(gd.shadowRoot.querySelector('.graph'),'borderTopLeftRadius'),cs(gd.shadowRoot.querySelector('.graph'),'borderBottomLeftRadius')];
+
+  // validation
+  out.errors=[await err({entity:'climate.main',style:'nope'}),await err({entity:'climate.main',header_style:'x'}),await err({entity:'climate.main',target_style:'x'}),
+    await err({entity:'climate.main',mode_style:'x'}),await err({entity:'climate.main',mode_active:'x'}),await err({entity:'climate.main',control_entities:[{entity:'switch.a',style:'x'}]})].map(m=>m==='ok'?'no error':'error');
+  // size counts
+  const gs=(await mk({entity:'climate.main',show_graph:false,control_entities:[{entity:'switch.main',style:'toggle'}]})).getGridOptions().rows;
+  out.rows=gs;
+  return out}"""
+
+def check4(r):
+    failures = []
+    def eq(name, got, want):
+        if got != want:
+            failures.append(f"{name}: got {got!r}, want {want!r}")
+    eq("defaults keep the original look", r["default_look"], [0, 0, 0, 0, 0, 0, 1, "36px", "15px", "14px"])
+    eq("thermostat preset: text header, stacked target, labeled solid modes, graph still shown",
+       [r["preset"]["text"], r["preset"]["stacked"], r["preset"]["inTop"], r["preset"]["solid"], r["preset"]["graph"], r["preset"]["controlsTemp"]], [1, 1, True, 1, 1, 0])
+    eq("preset: mode labels, in the usual order, localized when HA has a name", r["preset"]["labels"], ["Heat/Cool", "Heat", "Cool", "Off"])
+    eq("preset: target value with one decimal and the unit", r["preset"]["val"], ["68.0\u00b0F"])
+    eq("preset: the icon is hidden in the text header and names end in a colon", [r["preset"]["shape"], r["preset"]["names"], r["preset"]["vals"]], ["none", ['":"', '":"'], ["69.0 \u00b0F", "34.0 \u00b0F"]])
+    eq("solid: active mode fills with its color, others keep the height", r["solid_active"], ["rgb(255, 111, 34)", "rgb(255, 255, 255)", "48px"])
+    eq("stacked: up chevron, value, down chevron", r["stacked_order"], ["inc", "val", "dec"])
+    eq("stacked buttons still set the temperature", r["stacked_service"], ["climate", "set_temperature", {"entity_id": "climate.main", "temperature": 69}])
+    eq("options override the preset", r["override"], [0, 0, 1])
+    eq("target sits beside the text when there is room", r["wide_same_row"], True)
+    eq("target wraps below the text when narrow", r["narrow_wrapped"], True)
+    eq("stacked range: two values, no unit when show_units is false", r["range"], ["68.0", "74.0"])
+    eq("labeled modes use the localized name", [r["labeled_localized"], r["labels"]], [4, ["Heat/Cool", "Heat", "Cool", "Off"]])
+    eq("toggles: in the header row at the right, not in the extras", [r["toggles"]["n"], r["toggles"]["on"], r["toggles"]["aria"], r["toggles"]["icon"], r["toggles"]["extras"], r["toggles"]["inTop"], r["toggles"]["right"]],
+       [2, [False, True], ["false", "true"], "mdi:shower-head", 0, True, True])
+    eq("toggle click toggles the entity", r["toggle_service"], ["homeassistant", "toggle", {"entity_id": "switch.main"}])
+    eq("buttons and toggles mix, each keeps its list index", r["mixed"], [1, 1, "0", "1"])
+    eq("a toggle in a mixed list toggles its own entity", r["mixed_click"], ["homeassistant", "toggle", {"entity_id": "switch.rain"}])
+    eq("switch track: on uses the active color, off the neutral fill", r["switch_colors"][0] != r["switch_colors"][1], True)
+    eq("theme variables: mode color, active text, button background, radius, height, label size, target size, header text size, text colors",
+       r["themed"], ["rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", "5px", "61px", "19px", "33px", "21px", "rgb(10, 11, 12)", "rgb(13, 14, 15)"])
+    eq("HA's state color is the fallback for a mode color", r["ha_state_color"], "rgb(20, 21, 22)")
+    eq("a card option beats the theme and HA colors", r["option_color"], "rgb(30, 31, 32)")
+    eq("not transparent: background and radius variables apply", r["opaque"], ["rgb(40, 41, 42)", "7px"])
+    eq("transparent stays transparent", r["transparent"], "rgba(0, 0, 0, 0)")
+    eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
+    eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])
+    eq("bad styles are errors", r["errors"], ["error"] * 6)
+    eq("toggles do not add an extras row", r["rows"], 2)
+    return failures
+
 def check(res, errs, res2):
     failures = []
 
@@ -257,13 +411,13 @@ def check(res, errs, res2):
     eq("minimal: one tile", res["A"]["tiles"], 1)
     eq("minimal: temperature", res["A"]["p"], ["69.0 \u00b0F"])
     eq("minimal: label", res["A"]["s"], ["Indoor"])
-    eq("minimal: heat mode color", res["A"]["lines"], ["#FF6F22"])
+    eq("minimal: heat mode color", res["A"]["lines"], ["rgb(255, 111, 34)"])
     eq("minimal: target", res["A"]["vals"], ["69"])
     eq("minimal: mode buttons", res["A"]["modes"], ["heat_cool", "heat*", "cool", "off"])
     eq("two tiles", res["B"]["tiles"], 2)
     eq("two tiles: values", res["B"]["p"], ["71.2 \u00b0F", "41.3 \u00b0F"])
     eq("two tiles: icons", res["B"]["icons"], ["mdi:fire", "mdi:weather-cloudy"])
-    eq("two tiles: line colors", res["B"]["lines"], ["#FF6F22", "#AC9CAF"])
+    eq("two tiles: line colors", res["B"]["lines"], ["rgb(255, 111, 34)", "rgb(172, 156, 175)"])
     eq("controls only", res["C"], {"header": 0, "graph": 0, "controls": 1})
     eq("no controls", res["D"], {"header": 1, "graph": 1, "controls": 0})
     eq("pending target", res["pending"], ["71"])
@@ -307,6 +461,7 @@ def check(res, errs, res2):
     eq("editor groups", res2["groups"], [
         ["content", "Content", True, ["primary_temperature_icon", "secondary_temperature_icon", "primary_temperature_icon_entity", "secondary_temperature_icon_entity"]],
         ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control", "show_units", "hvac_modes", "control_entities"]],
+        ["layout", "Layout", True, ["style", "header_style", "target_style", "mode_style", "mode_active"]],
         ["graph", "Graph", True, ["hours_to_show", "points_per_hour", "update_interval", "separate_axes", "fill", "smoothing", "animate", "animation_duration"]],
         ["appearance", "Appearance", True, ["temperature_size", "transparent", "height", "line_width", "border_radius"]],
         ["colors", "Colors", True, ["primary_color", "secondary_color", "mode_colors", "primary_color_thresholds", "secondary_color_thresholds"]],
@@ -333,8 +488,9 @@ async def main():
         res = await page.evaluate(EVALUATE)
         res2 = await page.evaluate(EVALUATE2)
         res3 = await page.evaluate(EVALUATE3)
+        res4 = await page.evaluate(EVALUATE4)
         await browser.close()
-    failures = check(res, errs, res2) + check3(res3)
+    failures = check(res, errs, res2) + check3(res3) + check4(res4)
     for f in failures:
         print("FAIL", f)
     print("OK" if not failures else f"{len(failures)} failure(s)")

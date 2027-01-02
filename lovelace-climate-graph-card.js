@@ -47,6 +47,16 @@
 //       name: Rain head                       #   Tap toggles switches, lights, fans
 //       icon: mdi:shower                      #   and input_booleans; anything else
 //                                             #   opens more-info.
+//                                             #   style: toggle on an item shows a switch
+//                                             #   at the right of the header instead.
+//
+//   Layout (all default to the original look):
+//   style: thermostat           # preset: the four options below, each still changeable
+//   header_style: tiles         # tiles | text (one line: "Label: 68.0 °F")
+//   target_style: buttons       # buttons | stacked (big value, chevrons above and below)
+//   mode_style: compact         # compact (icons) | labeled (icon and the mode's name)
+//   mode_active: tint           # tint | solid (the active mode button filled with its color)
+//
 //   header_tap_action / graph_tap_action / control_tap_action:
 //     action: more-info | navigate | perform-action | url | toggle | none
 //     Each applies to its whole section (the controls' own buttons still do
@@ -64,16 +74,17 @@
 //   smoothing: true
 //   animate: true               # draw-in on first render, primary line first
 //   animation_duration: 1       # seconds per line
-//   border_radius: 0 0 25px 25px  # CSS radius of the graph area: square top (it
-//                                 #   joins the header), rounded bottom
+//   border_radius: 0 0 24px 24px  # CSS radius of the graph area: square top (it
+//                                 #   joins the header), rounded bottom (theme variable:
+//                                 #   --climate-graph-card-graph-border-radius)
 //   update_interval: 300        # seconds between history refreshes
 //   transparent: true           # no card background, shadow or border
 //
 //   Colors:
 //   mode_colors:                # HVAC mode -> color; used for the primary line
-//     heat: "#FF6F22"           #   and the active mode button (defaults shown)
-//     cool: "#2196F3"
-//     fan_only: "#029688"
+//     heat: "#FF6F22"           #   and the active mode button. Default: the card's theme
+//     cool: "#2196F3"           #   variable (--climate-graph-card-mode-heat-color ...),
+//     fan_only: "#029688"       #   then Home Assistant's --state-climate-*-color
 //   primary_color: "#03a9f4"            # optional single color
 //   primary_color_thresholds:           # optional bands, first `below` wins,
 //     - { below: 55, color: "#B4A5B7" } #   an entry without `below` is the rest
@@ -93,7 +104,29 @@ const OUTDOOR_BANDS = [
   [55, "#AC9CAF"], [60, "#D7C4DB"], [66, "#A3D9F5"], [71, "#CDE3DB"],
   [75, "#FFE599"], [80, "#F7BE81"], [null, "#E48F7B"],
 ];
-const MODE_COLORS = { heat: "#FF6F22", cool: "#2196F3", fan_only: "#029688" };
+/* Mode colors: a card option wins, then the card's theme variable, then Home Assistant's own state color. The line
+   takes the mode color only in these modes (or in any mode the card's mode_colors names). */
+const LINE_MODES = ["heat", "cool", "fan_only"];
+const MODE_FALLBACK = {
+  heat: "#FF6F22",
+  cool: "#2196F3",
+  fan_only: "#029688",
+  auto: "#4caf50",
+  dry: "#ff9800",
+  heat_cool: "var(--primary-color)",
+  off: "var(--disabled-text-color)",
+};
+const modeVar = (m) =>
+  `var(--climate-graph-card-mode-${m.replace(/_/g, "-")}-color, var(--state-climate-${m}-color, ${MODE_FALLBACK[m] || "var(--primary-color)"}))`;
+const PRESETS = {
+  thermostat: { header_style: "text", target_style: "stacked", mode_style: "labeled", mode_active: "solid" },
+};
+const CHOICES = {
+  header_style: ["tiles", "text"],
+  target_style: ["buttons", "stacked"],
+  mode_style: ["compact", "labeled"],
+  mode_active: ["tint", "solid"],
+};
 const HVAC_ORDER = ["heat_cool", "auto", "heat", "cool", "dry", "fan_only", "off"];
 const HVAC_ICONS = {
   off: "mdi:power",
@@ -105,7 +138,7 @@ const HVAC_ICONS = {
   fan_only: "mdi:fan",
 };
 const HEADER_ICONS = { heat: "mdi:fire", cool: "mdi:snowflake", fan_only: "mdi:fan" };
-const UNAVAILABLE = "var(--disabled-text-color, #8a8a8a)";
+const UNAVAILABLE = "var(--climate-graph-card-unavailable-color, var(--disabled-text-color, #8a8a8a))";
 const SUPPORT_TARGET = 1;
 const SUPPORT_RANGE = 2;
 
@@ -198,6 +231,14 @@ class ClimateGraphCard extends HTMLElement {
       return color ? null : toBands(fallback);
     };
     tempSize(config.temperature_size);
+    if (config.style !== undefined && config.style !== "default" && !PRESETS[config.style]) {
+      throw new Error(`style must be one of: default, ${Object.keys(PRESETS).join(", ")}`);
+    }
+    const preset = PRESETS[config.style] || {};
+    for (const [k, list] of Object.entries(CHOICES)) {
+      const v = config[k];
+      if (v !== undefined && !list.includes(v)) throw new Error(`${k} must be one of: ${list.join(", ")}`);
+    }
     const extras = [];
     if (config.control_entities !== undefined && config.control_entities !== null) {
       if (!Array.isArray(config.control_entities)) throw new Error("control_entities must be a list");
@@ -205,6 +246,9 @@ class ClimateGraphCard extends HTMLElement {
         const o = typeof it === "string" ? { entity: it } : it;
         if (!o || typeof o.entity !== "string" || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(o.entity)) {
           throw new Error("control_entities: each item must be an entity id or an object with an 'entity'");
+        }
+        if (o.style !== undefined && !["button", "toggle"].includes(o.style)) {
+          throw new Error("control_entities: style must be button or toggle");
         }
         extras.push({ ...o });
       }
@@ -227,12 +271,16 @@ class ClimateGraphCard extends HTMLElement {
       smoothing: true,
       animate: true,
       transparent: true,
-      border_radius: "0 0 25px 25px",
       update_interval: 300,
       animation_duration: 1,
+      header_style: "tiles",
+      target_style: "buttons",
+      mode_style: "compact",
+      mode_active: "tint",
+      ...preset,
       ...config,
       control_entities: extras,
-      mode_colors: { ...MODE_COLORS, ...(config.mode_colors || {}) },
+      mode_colors: { ...(config.mode_colors || {}) },
       _pBands: bands(config.primary_color_thresholds, INDOOR_BANDS, config.primary_color),
       _sBands: bands(config.secondary_color_thresholds, OUTDOOR_BANDS, config.secondary_color),
     };
@@ -248,7 +296,7 @@ class ClimateGraphCard extends HTMLElement {
 
   getCardSize() {
     const c = this._config;
-    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0) + (c.control_entities.length ? 1 : 0) || 1;
+    return (c.show_header ? 1 : 0) + (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) + (c.show_controls ? 1 : 0) + (this._buttons().length ? 1 : 0) || 1;
   }
 
   getGridOptions() {
@@ -257,7 +305,7 @@ class ClimateGraphCard extends HTMLElement {
       (c.show_header ? 1 : 0) +
       (c.show_graph ? Math.max(1, Math.round(c.height / 60)) : 0) +
       (c.show_controls ? 1 : 0) +
-      (c.control_entities.length ? 1 : 0);
+      (this._buttons().length ? 1 : 0);
     return { columns: 12, rows: Math.max(1, rows) };
   }
 
@@ -265,33 +313,68 @@ class ClimateGraphCard extends HTMLElement {
     return !!this._config.secondary_temperature_entity;
   }
 
+  // control_entities split by style; each item keeps its index in the list.
+  _buttons() {
+    return this._config.control_entities.map((it, i) => ({ it, i })).filter((x) => x.it.style !== "toggle");
+  }
+
+  _toggles() {
+    return this._config.control_entities.map((it, i) => ({ it, i })).filter((x) => x.it.style === "toggle");
+  }
+
   // --------------------------------------------------------------------- DOM
   _build() {
     const c = this._config;
-    const chrome = c.transparent ? "background:transparent;box-shadow:none;border:none;" : "";
+    const chrome = c.transparent
+      ? "background:transparent;box-shadow:none;border:none;"
+      : `background:var(--climate-graph-card-background,var(--ha-card-background,var(--card-background-color,#fff)));
+         box-shadow:var(--climate-graph-card-box-shadow,var(--ha-card-box-shadow,none));
+         border:var(--climate-graph-card-border,var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#e0e0e0)));
+         border-radius:var(--climate-graph-card-border-radius,var(--ha-card-border-radius,var(--ha-border-radius-lg,12px)));`;
+    const text = c.header_style === "text";
+    const stacked = c.target_style === "stacked" && c.show_controls && c.show_temperature_control;
+    const toggles = this._toggles();
+    const buttons = this._buttons();
     const header = c.show_header
-      ? `<div class="header" style="grid-template-columns:repeat(${this._two() ? 2 : 1},minmax(0,1fr))">
+      ? `<div class="header${text ? " text" : ""}"${text ? "" : ` style="grid-template-columns:repeat(${this._two() ? 2 : 1},minmax(0,1fr))"`}>
            ${this._tile("primary", c.show_state)}${this._two() ? this._tile("secondary") : ""}</div>`
       : "";
+    const togglesHtml = toggles.length
+      ? `<div class="toggles">${toggles
+          .map(
+            ({ i }) => `<button class="tog" data-i="${i}" role="switch" aria-checked="false"><ha-icon></ha-icon>
+          <span class="sw"><span class="knob"></span></span></button>`
+          )
+          .join("")}</div>`
+      : "";
+    const top = stacked || toggles.length ? `<div class="top">${header}${stacked ? '<div class="temp stacked"></div>' : ""}${togglesHtml}</div>` : header;
     const graph = c.show_graph
       ? `<div class="graph"><svg viewBox="0 0 500 ${c.height}" preserveAspectRatio="none" role="img"></svg></div>`
       : "";
+    const inlineTemp = c.show_temperature_control && !stacked;
+    const modesCls = `modes${c.mode_style === "labeled" ? " labeled" : ""}${c.mode_active === "solid" ? " solid" : ""}`;
     const controls = c.show_controls
-      ? `<div class="controls${c.show_temperature_control ? "" : " modes-only"}">${
-          c.show_temperature_control ? '<div class="temp"></div>' : ""
-        }<div class="modes"></div></div>`
+      ? `<div class="controls${inlineTemp ? "" : " modes-only"}">${inlineTemp ? '<div class="temp"></div>' : ""}<div class="${modesCls}"></div></div>`
       : "";
-    const extras = c.control_entities.length
-      ? `<div class="extras" style="grid-template-columns:repeat(${Math.min(c.control_entities.length, 2)},minmax(0,1fr))">${c.control_entities
+    const extras = buttons.length
+      ? `<div class="extras" style="grid-template-columns:repeat(${Math.min(buttons.length, 2)},minmax(0,1fr))">${buttons
           .map(
-            (_, i) => `<button class="ext" data-i="${i}"><span class="shape"><ha-icon></ha-icon></span>
+            ({ i }) => `<button class="ext" data-i="${i}"><span class="shape"><ha-icon></ha-icon></span>
           <span class="info"><span class="p"></span><span class="s"></span></span></button>`
           )
           .join("")}</div>`
       : "";
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block}
+        :host{display:block;
+          --cgc-text:var(--climate-graph-card-text-color,var(--primary-text-color));
+          --cgc-text2:var(--climate-graph-card-secondary-text-color,var(--secondary-text-color));
+          --cgc-btn-text:var(--climate-graph-card-button-text-color,var(--cgc-text));
+          --cgc-btn-bg:var(--climate-graph-card-button-background,rgba(var(--rgb-primary-text-color,255,255,255),.05));
+          --cgc-radius:var(--climate-graph-card-button-radius,var(--ha-border-radius-lg,12px));
+          --cgc-active:var(--climate-graph-card-active-color,var(--state-active-color,var(--primary-color)));
+          --cgc-sw-w:var(--climate-graph-card-switch-width,calc(var(--ha-space-10,40px) + var(--ha-space-1,4px)));
+          --cgc-sw-h:var(--climate-graph-card-switch-height,calc(var(--ha-space-6,24px) + var(--ha-space-1,4px)))}
         ha-card{${chrome}overflow:hidden;display:flex;flex-direction:column;gap:0}
         button{font:inherit;color:inherit;border:none;margin:0;padding:0;cursor:pointer;background:none;
           -webkit-tap-highlight-color:transparent}
@@ -301,15 +384,37 @@ class ClimateGraphCard extends HTMLElement {
         .header.tap,.controls.tap{cursor:pointer}
         .shape{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;
           justify-content:center;
-          --mdc-icon-size:24px;color:rgb(var(--rgb-disabled,189,189,189))}
+          --mdc-icon-size:24px;color:var(--climate-graph-card-icon-color,rgb(var(--rgb-disabled,189,189,189)))}
         .info{min-width:0;display:flex;flex-direction:column}
-        .tile .p{font-size:var(--climate-graph-card-temperature-size,14px)}
-        .p{font-size:14px;font-weight:500;letter-spacing:.1px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-          color:var(--primary-text-color)}
-        .s{font-size:12px;font-weight:400;letter-spacing:.4px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-          color:var(--secondary-text-color)}
+        .tile .p{font-size:var(--climate-graph-card-temperature-size,var(--ha-font-size-m,14px))}
+        .p{font-size:var(--climate-graph-card-button-text-size,var(--ha-font-size-m,14px));font-weight:var(--ha-font-weight-medium,500);letter-spacing:.1px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+          color:var(--cgc-text)}
+        .s{font-size:var(--climate-graph-card-label-size,var(--ha-font-size-s,12px));font-weight:var(--ha-font-weight-normal,400);letter-spacing:.4px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+          color:var(--cgc-text2)}
         .has-state .n:empty{display:none}
-        .graph{border-radius:${esc(c.border_radius)};overflow:hidden}
+        .header.text{display:flex;flex-wrap:wrap;justify-content:center;column-gap:var(--ha-space-3,12px)}
+        .header.text .shape{display:none}
+        .header.text .tile{padding:var(--ha-space-3,12px) var(--ha-space-1,4px);gap:0}
+        .header.text .info{flex-direction:row;align-items:baseline;gap:var(--ha-space-2,8px)}
+        .header.text .p,.header.text .s{font-size:var(--climate-graph-card-header-text-size,var(--ha-font-size-l,16px));letter-spacing:0}
+        .header.text .n{order:1}.header.text .p{order:2}.header.text .st{order:3}
+        .header.text .n:not(:empty)::after{content:":"}
+        .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center}
+        .top>.header{flex:1 1 auto;min-width:0}
+        .top>.header:not(:last-child){margin-bottom:0}
+        .top>.temp{flex:0 0 auto}
+        .top>.toggles{flex:0 0 auto;margin-left:auto}
+        .top:not(:last-child){margin-bottom:var(--ha-space-3,12px)}
+        .toggles{display:flex;flex-direction:column;gap:var(--ha-space-2,8px);padding:var(--ha-space-3,12px) var(--ha-space-4,16px) var(--ha-space-3,12px) var(--ha-space-2,8px)}
+        .tog{display:flex;align-items:center;gap:var(--ha-space-3,12px);--mdc-icon-size:24px;color:var(--climate-graph-card-toggle-icon-color,var(--cgc-text))}
+        .sw{position:relative;flex:none;width:var(--cgc-sw-w);height:var(--cgc-sw-h);border-radius:var(--ha-border-radius-pill,9999px);
+          background:var(--climate-graph-card-switch-track-color,var(--ha-color-fill-neutral-normal-resting,rgba(127,127,127,.35)));transition:background-color .2s}
+        .knob{position:absolute;top:50%;left:var(--ha-space-1,4px);width:calc(var(--cgc-sw-h) - 2 * var(--ha-space-1,4px));height:calc(var(--cgc-sw-h) - 2 * var(--ha-space-1,4px));
+          border-radius:50%;transform:translateY(-50%);transition:left .2s;
+          background:var(--climate-graph-card-switch-knob-color,var(--ha-color-on-neutral-quiet,#9e9e9e))}
+        .tog.on .sw{background:var(--climate-graph-card-switch-on-track-color,var(--cgc-active))}
+        .tog.on .knob{left:calc(100% - var(--cgc-sw-h) + var(--ha-space-1,4px));background:var(--climate-graph-card-switch-on-knob-color,var(--text-primary-color,#fff))}
+        .graph{border-radius:${c.border_radius === undefined ? "var(--climate-graph-card-graph-border-radius,0 0 var(--ha-border-radius-3xl,25px) var(--ha-border-radius-3xl,25px))" : esc(c.border_radius)};overflow:hidden}
         .graph.tap{cursor:pointer}
         .header:not(:last-child){margin-bottom:17px}
         .graph:not(:last-child){margin-bottom:8.5px}
@@ -318,26 +423,34 @@ class ClimateGraphCard extends HTMLElement {
         .area{stroke:none}
         .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:29px;padding:0 10px 12px}
         .controls.modes-only{grid-template-columns:minmax(0,1fr)}
-        .temp,.modes{display:flex;align-items:center;gap:10px;height:36px;min-width:0}
-        .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:36px;min-width:0;
-          border-radius:12px;background:rgba(var(--rgb-primary-text-color,255,255,255),.05);overflow:hidden}
-        .grp button{flex:none;width:38px;height:36px;display:flex;align-items:center;justify-content:center;
-          --mdc-icon-size:18px;color:var(--primary-text-color)}
-        .val{flex:1;text-align:center;font-size:15px;font-weight:500;white-space:nowrap;color:var(--primary-text-color)}
-        .modes button{flex:1;min-width:0;height:36px;border-radius:12px;display:flex;align-items:center;
-          justify-content:center;--mdc-icon-size:20px;color:var(--primary-text-color);
-          background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
+        .temp,.modes{display:flex;align-items:center;gap:10px;height:var(--climate-graph-card-button-height,var(--ha-space-9,36px));min-width:0}
+        .grp{flex:1;display:flex;align-items:center;justify-content:space-between;height:var(--climate-graph-card-button-height,var(--ha-space-9,36px));min-width:0;
+          border-radius:var(--cgc-radius);background:var(--cgc-btn-bg);overflow:hidden}
+        .grp button{flex:none;width:38px;height:var(--climate-graph-card-button-height,var(--ha-space-9,36px));display:flex;align-items:center;justify-content:center;
+          --mdc-icon-size:18px;color:var(--cgc-btn-text)}
+        .val{flex:1;text-align:center;font-size:var(--climate-graph-card-target-size,var(--ha-font-size-m,15px));font-weight:var(--ha-font-weight-medium,500);white-space:nowrap;color:var(--cgc-text)}
+        .temp.stacked{height:auto;gap:var(--ha-space-4,16px);padding:var(--ha-space-2,8px) var(--ha-space-4,16px);justify-content:center}
+        .temp.stacked .grp{flex:none;flex-direction:column;height:auto;background:none;border-radius:0;overflow:visible}
+        .temp.stacked .grp button{width:auto;height:var(--ha-space-8,32px);padding:0 var(--ha-space-4,16px)}
+        .temp.stacked .val{flex:none;font-size:var(--climate-graph-card-target-size,var(--ha-font-size-3xl,28px));font-weight:var(--ha-font-weight-normal,400)}
+        .modes button{flex:1;min-width:0;height:var(--climate-graph-card-mode-button-height,var(--ha-space-9,36px));border-radius:var(--cgc-radius);display:flex;align-items:center;
+          justify-content:center;--mdc-icon-size:20px;color:var(--cgc-btn-text);
+          background:var(--cgc-btn-bg)}
         .modes button.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
+        .modes.solid button.on{color:var(--climate-graph-card-mode-active-text-color,var(--text-primary-color,#fff));background:var(--c)}
+        .modes.labeled{height:auto}
+        .modes.labeled button{height:var(--climate-graph-card-mode-button-height,var(--ha-space-12,48px));gap:var(--ha-space-2,8px);padding:0 var(--ha-space-2,8px);--mdc-icon-size:24px}
+        .lbl{font-size:var(--climate-graph-card-mode-label-size,var(--ha-font-size-m,14px));line-height:1.15;text-align:left;min-width:0;overflow-wrap:anywhere}
         .extras{display:grid;gap:10px;padding:0 10px 12px}
-        .ext{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:36px;padding:0 10px;
-          border-radius:12px;color:var(--primary-text-color);
-          background:rgba(var(--rgb-primary-text-color,255,255,255),.05)}
+        .ext{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:var(--climate-graph-card-button-height,var(--ha-space-9,36px));padding:0 10px;
+          border-radius:var(--cgc-radius);color:var(--cgc-btn-text);
+          background:var(--cgc-btn-bg)}
         .ext .info{min-width:0;display:flex;flex-direction:row;align-items:baseline;gap:6px;text-align:left}
         .ext .shape{flex:none;width:24px;height:24px;border-radius:0;--mdc-icon-size:20px;color:inherit}
         .ext.on{color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
-        .ext:disabled{cursor:default;opacity:.4}
+        .ext:disabled,.tog:disabled{cursor:default;opacity:.4}
       </style>
-      <ha-card>${header}${graph}${controls}${extras}</ha-card>`;
+      <ha-card>${top}${graph}${controls}${extras}</ha-card>`;
     const root = this.shadowRoot;
     const size = tempSize(c.temperature_size);
     if (size) root.querySelector("ha-card").style.setProperty("--climate-graph-card-temperature-size", size);
@@ -360,8 +473,10 @@ class ClimateGraphCard extends HTMLElement {
         if (!e.target.closest("button")) this._act(k.action, c.entity);
       });
     }
-    const ext = root.querySelector(".extras");
-    if (ext) ext.addEventListener("click", (e) => this._extraClick(e));
+    for (const sel of [".extras", ".toggles"]) {
+      const el = root.querySelector(sel);
+      if (el) el.addEventListener("click", (e) => this._extraClick(e));
+    }
     const temp = root.querySelector(".temp");
     if (temp) temp.addEventListener("click", (e) => this._tempClick(e));
     const modes = root.querySelector(".modes");
@@ -564,7 +679,17 @@ class ClimateGraphCard extends HTMLElement {
 
   // ---------------------------------------------------------------- controls
   _modeColor(mode) {
-    return this._config.mode_colors[mode] || (mode === "off" ? "var(--disabled-text-color)" : "var(--primary-color)");
+    return this._config.mode_colors[mode] || modeVar(mode);
+  }
+
+  _modeLabel(m) {
+    const h = this._hass;
+    if (h && typeof h.localize === "function") {
+      const t = h.localize(`component.climate.entity_component._.state.${m}`);
+      if (t) return t;
+    }
+    const raw = String(m).replace(/_/g, " ");
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
 
   _renderControls() {
@@ -582,16 +707,19 @@ class ClimateGraphCard extends HTMLElement {
     const off = clim.state === "unavailable" || clim.state === "unknown";
     const feat = Number(a.supported_features) || 0;
     const tgt = { ...this._targets(clim), ...(this._pending || {}) };
+    const stacked = !!temp && temp.classList.contains("stacked");
+    const unit = this._unit();
     const unitless = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "—");
+    const shown = (v) => (!stacked ? unitless(v) : Number.isFinite(v) ? `${v.toFixed(1)}${c.show_units ? unit : ""}` : "—");
     let html = "";
     if (temp && (feat & (SUPPORT_TARGET | SUPPORT_RANGE) || Object.values(tgt).some(Number.isFinite))) {
       const grp = (which, color) => {
         const v = tgt[which];
         const dis = off || !Number.isFinite(v) ? "disabled" : "";
-        return `<div class="grp" style="--c:${color}">
-          <button data-dir="dec" data-which="${which}" aria-label="Decrease" ${dis}><ha-icon icon="mdi:minus"></ha-icon></button>
-          <span class="val">${unitless(v)}</span>
-          <button data-dir="inc" data-which="${which}" aria-label="Increase" ${dis}><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+        const dec = `<button data-dir="dec" data-which="${which}" aria-label="Decrease" ${dis}><ha-icon icon="${stacked ? "mdi:chevron-down" : "mdi:minus"}"></ha-icon></button>`;
+        const inc = `<button data-dir="inc" data-which="${which}" aria-label="Increase" ${dis}><ha-icon icon="${stacked ? "mdi:chevron-up" : "mdi:plus"}"></ha-icon></button>`;
+        const val = `<span class="val">${shown(v)}</span>`;
+        return `<div class="grp" style="--c:${color}">${stacked ? inc + val + dec : dec + val + inc}</div>`;
       };
       html =
         tgt.temp !== undefined
@@ -607,7 +735,9 @@ class ClimateGraphCard extends HTMLElement {
       .map(
         (m) => `<button data-mode="${esc(m)}" class="${clim.state === m ? "on" : ""}" aria-label="${esc(m)}"
           style="--c:${this._modeColor(m)}" ${off ? "disabled" : ""}>
-          <ha-icon icon="${HVAC_ICONS[m] || "mdi:thermostat"}"></ha-icon></button>`
+          <ha-icon icon="${HVAC_ICONS[m] || "mdi:thermostat"}"></ha-icon>${
+            c.mode_style === "labeled" ? `<span class="lbl">${esc(this._modeLabel(m))}</span>` : ""
+          }</button>`
       )
       .join("");
     if (modes.innerHTML !== mhtml) modes.innerHTML = mhtml;
@@ -616,8 +746,9 @@ class ClimateGraphCard extends HTMLElement {
   _renderExtras() {
     const root = this.shadowRoot;
     this._config.control_entities.forEach((it, i) => {
-      const b = root.querySelector(`.ext[data-i="${i}"]`);
+      const b = root.querySelector(`.ext[data-i="${i}"], .tog[data-i="${i}"]`);
       if (!b) return;
+      const toggle = b.classList.contains("tog");
       const st = this._hass.states[it.entity];
       const domain = it.entity.split(".")[0];
       const name = it.name !== undefined ? it.name : (st && st.attributes.friendly_name) || it.entity;
@@ -627,10 +758,15 @@ class ClimateGraphCard extends HTMLElement {
       const on = !!st && st.state === "on";
       const dead = !st || st.state === "unavailable";
       b.classList.toggle("on", on);
-      b.style.setProperty("--c", "var(--state-active-color, var(--primary-color))");
+      b.style.setProperty("--c", "var(--cgc-active)");
+      if (toggle) b.setAttribute("aria-checked", on ? "true" : "false");
       b.disabled = dead && !it.tap_action;
       const ic = b.querySelector("ha-icon");
       if (ic.getAttribute("icon") !== icon) ic.setAttribute("icon", icon);
+      if (toggle) {
+        b.setAttribute("aria-label", name);
+        return;
+      }
       b.querySelector(".p").textContent = name;
       b.querySelector(".s").textContent = text;
     });
@@ -739,7 +875,7 @@ class ClimateGraphCard extends HTMLElement {
     let bands;
     if (def.role === "primary") {
       const clim = this._clim();
-      if (clim && c.mode_colors[clim.state]) return c.mode_colors[clim.state];
+      if (clim && (c.mode_colors[clim.state] || LINE_MODES.includes(clim.state))) return this._modeColor(clim.state);
       color = c.primary_color;
       bands = c._pBands;
     } else {
@@ -748,8 +884,9 @@ class ClimateGraphCard extends HTMLElement {
     }
     if (color) return color;
     if (!Number.isFinite(val)) return UNAVAILABLE;
-    for (const b of bands) if (b.below === null || val < b.below) return b.color;
-    return bands[bands.length - 1].color;
+    const themed = (band) => `var(--climate-graph-card-${def.role}-line-color, ${band})`;
+    for (const b of bands) if (b.below === null || val < b.below) return themed(b.color);
+    return themed(bands[bands.length - 1].color);
   }
 
   _draw() {
@@ -790,11 +927,11 @@ class ClimateGraphCard extends HTMLElement {
       if (c.fill && c.fill !== "false") {
         const fade = c.fill === "fade";
         defs += `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}">
-          <stop offset="0" stop-color="${color}" stop-opacity="${fade ? 0.4 : 0.15}"/>
-          <stop offset="1" stop-color="${color}" stop-opacity="${fade ? 0 : 0.15}"/></linearGradient>`;
+          <stop offset="0" stop-color="${color}" style="stop-color:${color}" stop-opacity="${fade ? 0.4 : 0.15}"/>
+          <stop offset="1" stop-color="${color}" style="stop-color:${color}" stop-opacity="${fade ? 0 : 0.15}"/></linearGradient>`;
         shapes += `<path class="area" fill="url(#${gid})" d="${line} L${W},${H} L0,${H} Z"/>`;
       }
-      shapes += `<path class="line" stroke="${color}" stroke-width="${c.line_width}" d="${line}"/>`;
+      shapes += `<path class="line" stroke="${color}" style="stroke:${color}" stroke-width="${c.line_width}" d="${line}"/>`;
       if (animate) {
         // Left-to-right reveal; each line starts when the previous one is done.
         const cid = `c${this._uid}${i}`;
@@ -832,7 +969,12 @@ class ClimateGraphCard extends HTMLElement {
       show_temperature_control: "Show the target temperature buttons",
       show_units: "Show units",
       hvac_modes: "Mode buttons",
-      control_entities: "Extra buttons",
+      control_entities: "Extra buttons and toggles",
+      style: "Preset",
+      header_style: "Temperatures",
+      target_style: "Target temperature",
+      mode_style: "Mode buttons",
+      mode_active: "Active mode",
       hours_to_show: "Hours to show",
       points_per_hour: "Points per hour",
       update_interval: "Refresh every (seconds)",
@@ -867,7 +1009,12 @@ class ClimateGraphCard extends HTMLElement {
       show_state: "Show Heat, Off and so on in the first tile.",
       show_temperature_control: "Off keeps only the mode buttons.",
       hvac_modes: "Which mode buttons to show. Leave empty for all the thermostat's modes. Use YAML to put them in a particular order.",
-      control_entities: "YAML list of extra buttons under the controls: an entity id, or entity, name, icon and tap_action.",
+      control_entities: "YAML list: an entity id, or entity, name, icon, tap_action and style. Style toggle puts a switch at the right of the header instead of a button under the controls.",
+      style: "Thermostat turns on the four options below. Each one can still be changed.",
+      header_style: "Tiles with icons, or one line of text such as Currently: 68.0 F.",
+      target_style: "Buttons on each side of the value, or a large value with chevrons above and below.",
+      mode_style: "Icons only, or an icon with the mode's name.",
+      mode_active: "Tint the active mode button, or fill it with the mode's color.",
       hours_to_show: "Default: 24.",
       points_per_hour: "Averaging resolution. Default: 0.5.",
       update_interval: "Default: 300.",
@@ -927,6 +1074,13 @@ class ClimateGraphCard extends HTMLElement {
             },
           },
           { name: "control_entities", selector: { object: {} } },
+        ]),
+        group("layout", "Layout", "mdi:view-dashboard-outline", [
+          { name: "style", selector: { select: { mode: "dropdown", options: [{ value: "default", label: "Default" }, { value: "thermostat", label: "Thermostat" }] } } },
+          { name: "header_style", selector: { select: { mode: "dropdown", options: [{ value: "tiles", label: "Tiles" }, { value: "text", label: "Text" }] } } },
+          { name: "target_style", selector: { select: { mode: "dropdown", options: [{ value: "buttons", label: "Buttons" }, { value: "stacked", label: "Stacked" }] } } },
+          { name: "mode_style", selector: { select: { mode: "dropdown", options: [{ value: "compact", label: "Icons" }, { value: "labeled", label: "Icons and names" }] } } },
+          { name: "mode_active", selector: { select: { mode: "dropdown", options: [{ value: "tint", label: "Tinted" }, { value: "solid", label: "Filled" }] } } },
         ]),
         group("graph", "Graph", "mdi:chart-line", [
           num("hours_to_show", 1, 168),
