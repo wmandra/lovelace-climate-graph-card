@@ -69,13 +69,14 @@ For `control_entities` items with `style: toggle`.
 
 ## Card
 
-These apply only when `transparent: false`. With `transparent: true` (the default) the card has no background, border or shadow.
+These apply only when `transparent: false`. With `transparent: true` (the default) the card has no background, border, shadow or backdrop blur.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `--climate-graph-card-background` | `--ha-card-background`, then `--card-background-color` | Card background. |
 | `--climate-graph-card-border` | `--ha-card-border-width` with `--ha-card-border-color` | Whole border. |
 | `--climate-graph-card-border-radius` | `--ha-card-border-radius` | Card corner radius. |
+| `--climate-graph-card-backdrop-filter` | `--ha-card-backdrop-filter` | Blur behind the card. |
 | `--climate-graph-card-box-shadow` | `--ha-card-box-shadow` | Card shadow. |
 
 [Back to the README](README.md)

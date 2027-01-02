@@ -343,9 +343,11 @@ class ClimateGraphCard extends HTMLElement {
   _build() {
     const c = this._config;
     const chrome = c.transparent
-      ? "background:transparent;box-shadow:none;border:none;"
+      ? "background:transparent;box-shadow:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;"
       : `background:var(--climate-graph-card-background,var(--ha-card-background,var(--card-background-color,#fff)));
          box-shadow:var(--climate-graph-card-box-shadow,var(--ha-card-box-shadow,none));
+         backdrop-filter:var(--climate-graph-card-backdrop-filter,var(--ha-card-backdrop-filter,none));
+         -webkit-backdrop-filter:var(--climate-graph-card-backdrop-filter,var(--ha-card-backdrop-filter,none));
          border:var(--climate-graph-card-border,var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#e0e0e0)));
          border-radius:var(--climate-graph-card-border-radius,var(--ha-card-border-radius,var(--ha-border-radius-lg,12px)));`;
     const text = c.header_style === "text";

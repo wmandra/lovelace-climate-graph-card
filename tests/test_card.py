@@ -363,6 +363,13 @@ EVALUATE4 = """async()=>{
   document.documentElement.style.cssText='';
   const clear=await mk({entity:'climate.main'});
   out.transparent=cs(clear.shadowRoot.querySelector('ha-card'),'backgroundColor');
+  document.documentElement.style.setProperty('--ha-card-backdrop-filter','blur(18px)');
+  const clear2=await mk({entity:'climate.main'});const opaque2=await mk({entity:'climate.main',transparent:false});
+  await new Promise(r=>setTimeout(r,40));
+  out.backdrop=[cs(clear2.shadowRoot.querySelector('ha-card'),'backdropFilter'),cs(opaque2.shadowRoot.querySelector('ha-card'),'backdropFilter')];
+  document.documentElement.style.setProperty('--climate-graph-card-backdrop-filter','blur(3px)');await new Promise(r=>setTimeout(r,40));
+  out.backdrop_var=cs(opaque2.shadowRoot.querySelector('ha-card'),'backdropFilter');
+  document.documentElement.style.cssText='';
   // graph radius follows its variable; the option wins
   document.documentElement.style.setProperty('--climate-graph-card-graph-border-radius','3px');
   const gr=await mk({entity:'climate.main'});const gopt=await mk({entity:'climate.main',border_radius:'9px'});
@@ -408,6 +415,7 @@ def check4(r):
     eq("HA's state color is the fallback for a mode color", r["ha_state_color"], "rgb(20, 21, 22)")
     eq("a card option beats the theme and HA colors", r["option_color"], "rgb(30, 31, 32)")
     eq("not transparent: background and radius variables apply", r["opaque"], ["rgb(40, 41, 42)", "7px"])
+    eq("transparent: no backdrop blur of its own even when the theme sets one; not transparent: the theme's blur, or the card variable", [r["backdrop"], r["backdrop_var"]], [["none", "blur(18px)"], "blur(3px)"])
     eq("transparent stays transparent", r["transparent"], "rgba(0, 0, 0, 0)")
     eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
     eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])
