@@ -115,7 +115,7 @@ Tap actions use the standard Home Assistant action format (`more-info`,
 | `animation_duration` | `1` | Seconds per line. The primary line draws first, then the secondary. |
 | `border_radius` | `0 0 24px 24px` | CSS `border-radius` of the graph area. The default keeps the top square so the graph joins the header, and rounds the bottom. |
 | `update_interval` | `300` | Seconds between history refreshes. |
-| `transparent` | `true` | No card background, shadow or border. |
+| `transparent` | `true` | No card background, shadow, border or backdrop blur. Inside a pop-in card set it to `false`: the pop-in card styles the outermost card that paints a background, and a transparent card paints none. |
 
 ### Layout
 
