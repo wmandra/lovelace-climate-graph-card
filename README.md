@@ -182,6 +182,10 @@ primary_color_thresholds:
   - { color: "#E37575" }
 ```
 
+## Theming
+
+Every color and font size has a card variable that falls back to a Home Assistant value. See [THEME_VARIABLES.md](THEME_VARIABLES.md).
+
 ## Visual editor
 
 The editor has the thermostat, the two temperature sensors and their labels at the top, then collapsible groups: Content (icons), Features (what to show, `hvac_modes`, `control_entities`), Layout (the preset and the four layout options), Graph, Appearance, Colors and Interactions. Every option can be edited there. `control_entities`, `mode_colors` and the two threshold lists are YAML fields inside the editor. `hvac_modes` is a multi-select of the standard modes; use YAML for a particular order. The card has a live preview in the card picker, using your first thermostat.
