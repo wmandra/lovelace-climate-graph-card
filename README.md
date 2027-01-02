@@ -128,6 +128,8 @@ All of these default to the original look. `style: thermostat` turns on the four
 | `target_style` | `buttons` | `buttons` puts − and + on each side of the value. `stacked` shows a large value with a chevron above and below it. With `stacked` the target sits beside the header when there is room and wraps below it when there is not. |
 | `mode_style` | `compact` | `compact` shows icons only. `labeled` adds the mode's name and makes the buttons taller. |
 | `mode_active` | `tint` | `tint` colors the active mode button's icon and tints its background. `solid` fills it with the mode's color. |
+| `mode_labels` | HA's names | Text for the mode buttons when `mode_style: labeled`, as a map of mode to text, for example `heat_cool: Auto`. Modes you do not list keep Home Assistant's names. |
+| `mode_icons` | `mdi:fire`, `mdi:snowflake`, and so on | Icon per mode, for example `heat_cool: mdi:autorenew`. Modes you do not list keep the defaults. |
 
 ```yaml
 type: custom:climate-graph-card

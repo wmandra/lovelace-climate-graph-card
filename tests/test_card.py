@@ -302,6 +302,17 @@ EVALUATE4 = """async()=>{
   const hc=q(nar,'.lbl').find(x=>x.textContent==='Heat/Cool');
   out.label_wrap=[hc.innerHTML,(()=>{const r=document.createRange();r.selectNodeContents(hc);return r.getClientRects().length>=2})(),(()=>{const w=hc.getBoundingClientRect().width;return hc.scrollWidth<=Math.ceil(w)})()];
   nar.parentNode.style.width='';
+  const ml=await mk({entity:'climate.main',mode_style:'labeled',mode_labels:{heat_cool:'Auto',off:'Away'}});
+  out.mode_labels=q(ml,'.lbl').map(x=>x.textContent);
+  out.mode_labels_err=await err({entity:'climate.main',mode_labels:{off:3}})+'|'+await err({entity:'climate.main',mode_labels:['x']});
+  const mi=await mk({entity:'climate.main',hvac_modes:['heat','off','heat_cool'],mode_icons:{heat_cool:'mdi:autorenew',off:'mdi:sleep'}});
+  out.mode_icons=q(mi,'.modes button').map(b=>b.dataset.mode+':'+b.querySelector('ha-icon').getAttribute('icon'));
+  out.mode_icons_err=(await err({entity:'climate.main',mode_icons:{off:'sleep'}}))+'|'+(await err({entity:'climate.main',mode_icons:{off:3}}));
+  const un=await mk({entity:'climate.main',style:'thermostat'});
+  out.unit=[cs(un.shadowRoot.querySelector('.unit'),'fontSize'),cs(un.shadowRoot.querySelector('.temp .val'),'fontSize'),un.shadowRoot.querySelector('.temp .val').textContent];
+  document.documentElement.style.setProperty('--climate-graph-card-unit-size','11px');await new Promise(r=>setTimeout(r,40));
+  out.unit_var=cs(un.shadowRoot.querySelector('.unit'),'fontSize');document.documentElement.style.cssText='';
+  const nu=await mk({entity:'climate.main',style:'thermostat',show_units:false});out.no_unit=[nu.shadowRoot.querySelectorAll('.unit').length,nu.shadowRoot.querySelector('.temp .val').textContent];
   out.chevron=cs(q(await mk({entity:'climate.main',target_style:'stacked'}),'.temp button')[0].querySelector('ha-icon'),'width');
 
   // toggles
@@ -401,6 +412,12 @@ def check4(r):
     eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
     eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])
     eq("bad styles are errors", r["errors"], ["error"] * 6)
+    eq("mode_labels replace the names, others keep HA's", r["mode_labels"], ["Auto", "Heat", "Cool", "Away"])
+    eq("bad mode_labels are errors", r["mode_labels_err"], "mode_labels must map an HVAC mode to text, for example heat_cool: Auto|mode_labels must map an HVAC mode to text, for example heat_cool: Auto")
+    eq("target unit is smaller than the value, and has its own variable", [r["unit"], r["unit_var"]], [["16px", "28px", "68.0\u00b0F"], "11px"])
+    eq("show_units false drops the unit span", r["no_unit"], [0, "68.0"])
+    eq("mode_icons replace the icons; hvac_modes sets the order", r["mode_icons"], ["heat:mdi:fire", "off:mdi:sleep", "heat_cool:mdi:autorenew"])
+    eq("bad mode_icons are errors", r["mode_icons_err"], "mode_icons must map an HVAC mode to an icon, for example heat_cool: mdi:autorenew|mode_icons must map an HVAC mode to an icon, for example heat_cool: mdi:autorenew")
     eq("a long mode name breaks after the slash and stays inside its button", r["label_wrap"], ["Heat/<wbr>Cool", True, True])
     eq("toggles do not add an extras row", r["rows"], 2)
     return failures
@@ -469,7 +486,7 @@ def check(res, errs, res2):
     eq("editor groups", res2["groups"], [
         ["content", "Content", True, ["primary_temperature_icon", "secondary_temperature_icon", "primary_temperature_icon_entity", "secondary_temperature_icon_entity"]],
         ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control", "show_units", "hvac_modes", "control_entities"]],
-        ["layout", "Layout", True, ["style", "header_style", "target_style", "mode_style", "mode_active"]],
+        ["layout", "Layout", True, ["style", "header_style", "target_style", "mode_style", "mode_active", "mode_labels", "mode_icons"]],
         ["graph", "Graph", True, ["hours_to_show", "points_per_hour", "update_interval", "separate_axes", "fill", "smoothing", "animate", "animation_duration"]],
         ["appearance", "Appearance", True, ["temperature_size", "transparent", "height", "line_width", "border_radius"]],
         ["colors", "Colors", True, ["primary_color", "secondary_color", "mode_colors", "primary_color_thresholds", "secondary_color_thresholds"]],

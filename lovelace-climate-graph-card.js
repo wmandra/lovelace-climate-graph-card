@@ -56,6 +56,11 @@
 //   target_style: buttons       # buttons | stacked (big value, chevrons above and below)
 //   mode_style: compact         # compact (icons) | labeled (icon and the mode's name)
 //   mode_active: tint           # tint | solid (the active mode button filled with its color)
+//   mode_labels:                # text for labeled mode buttons; others keep HA's names
+//     heat_cool: Auto
+//   mode_icons:                 # icon per mode; others keep the defaults
+//     heat_cool: mdi:autorenew
+//   (the order of the buttons is the order of hvac_modes)
 //
 //   header_tap_action / graph_tap_action / control_tap_action:
 //     action: more-info | navigate | perform-action | url | toggle | none
@@ -235,9 +240,21 @@ class ClimateGraphCard extends HTMLElement {
       throw new Error(`style must be one of: default, ${Object.keys(PRESETS).join(", ")}`);
     }
     const preset = PRESETS[config.style] || {};
+    if (config.mode_labels !== undefined && config.mode_labels !== null) {
+      const ml = config.mode_labels;
+      if (typeof ml !== "object" || Array.isArray(ml) || Object.values(ml).some((v) => typeof v !== "string")) {
+        throw new Error("mode_labels must map an HVAC mode to text, for example heat_cool: Auto");
+      }
+    }
     for (const [k, list] of Object.entries(CHOICES)) {
       const v = config[k];
       if (v !== undefined && !list.includes(v)) throw new Error(`${k} must be one of: ${list.join(", ")}`);
+    }
+    if (config.mode_icons !== undefined && config.mode_icons !== null) {
+      const mi = config.mode_icons;
+      if (typeof mi !== "object" || Array.isArray(mi) || Object.values(mi).some((v) => typeof v !== "string" || !v.includes(":"))) {
+        throw new Error("mode_icons must map an HVAC mode to an icon, for example heat_cool: mdi:autorenew");
+      }
     }
     const extras = [];
     if (config.control_entities !== undefined && config.control_entities !== null) {
@@ -432,6 +449,7 @@ class ClimateGraphCard extends HTMLElement {
         .temp.stacked{height:auto;gap:var(--ha-space-4,16px);padding:var(--ha-space-2,8px) var(--ha-space-4,16px);justify-content:center}
         .temp.stacked .grp{flex:none;flex-direction:column;height:auto;background:none;border-radius:0;overflow:visible}
         .temp.stacked .grp button{width:auto;height:var(--ha-space-8,32px);padding:0 var(--ha-space-4,16px);--mdc-icon-size:var(--climate-graph-card-chevron-size,var(--ha-space-6,24px))}
+        .temp.stacked .unit{font-size:var(--climate-graph-card-unit-size,var(--ha-font-size-l,16px))}
         .temp.stacked .val{flex:none;font-size:var(--climate-graph-card-target-size,var(--ha-font-size-3xl,28px));font-weight:var(--ha-font-weight-normal,400)}
         .modes button{flex:1;min-width:0;height:var(--climate-graph-card-mode-button-height,var(--ha-space-9,36px));border-radius:var(--cgc-radius);display:flex;align-items:center;
           justify-content:center;--mdc-icon-size:20px;color:var(--cgc-btn-text);
@@ -683,6 +701,8 @@ class ClimateGraphCard extends HTMLElement {
   }
 
   _modeLabel(m) {
+    const own = this._config.mode_labels;
+    if (own && typeof own[m] === "string") return own[m];
     const h = this._hass;
     if (h && typeof h.localize === "function") {
       const t = h.localize(`component.climate.entity_component._.state.${m}`);
@@ -710,7 +730,7 @@ class ClimateGraphCard extends HTMLElement {
     const stacked = !!temp && temp.classList.contains("stacked");
     const unit = this._unit();
     const unitless = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "—");
-    const shown = (v) => (!stacked ? unitless(v) : Number.isFinite(v) ? `${v.toFixed(1)}${c.show_units ? unit : ""}` : "—");
+    const shown = (v) => (!stacked ? unitless(v) : Number.isFinite(v) ? `${v.toFixed(1)}${c.show_units ? `<span class="unit">${esc(unit)}</span>` : ""}` : "—");
     let html = "";
     if (temp && (feat & (SUPPORT_TARGET | SUPPORT_RANGE) || Object.values(tgt).some(Number.isFinite))) {
       const grp = (which, color) => {
@@ -735,7 +755,7 @@ class ClimateGraphCard extends HTMLElement {
       .map(
         (m) => `<button data-mode="${esc(m)}" class="${clim.state === m ? "on" : ""}" aria-label="${esc(m)}"
           style="--c:${this._modeColor(m)}" ${off ? "disabled" : ""}>
-          <ha-icon icon="${HVAC_ICONS[m] || "mdi:thermostat"}"></ha-icon>${
+          <ha-icon icon="${esc((c.mode_icons && c.mode_icons[m]) || HVAC_ICONS[m] || "mdi:thermostat")}"></ha-icon>${
             c.mode_style === "labeled" ? `<span class="lbl">${esc(this._modeLabel(m)).replace(/\//g, "/<wbr>")}</span>` : ""
           }</button>`
       )
@@ -975,6 +995,8 @@ class ClimateGraphCard extends HTMLElement {
       target_style: "Target temperature",
       mode_style: "Mode buttons",
       mode_active: "Active mode",
+      mode_labels: "Mode names",
+      mode_icons: "Mode icons",
       hours_to_show: "Hours to show",
       points_per_hour: "Points per hour",
       update_interval: "Refresh every (seconds)",
@@ -1015,6 +1037,8 @@ class ClimateGraphCard extends HTMLElement {
       target_style: "Buttons on each side of the value, or a large value with chevrons above and below.",
       mode_style: "Icons only, or an icon with the mode's name.",
       mode_active: "Tint the active mode button, or fill it with the mode's color.",
+      mode_icons: "YAML map of HVAC mode to an icon, for example heat_cool: mdi:autorenew. The order of the buttons is the order of Mode buttons (hvac_modes) in Features.",
+      mode_labels: "YAML map of HVAC mode to the text shown with labeled mode buttons, for example heat_cool: Auto. Other modes keep Home Assistant's names.",
       hours_to_show: "Default: 24.",
       points_per_hour: "Averaging resolution. Default: 0.5.",
       update_interval: "Default: 300.",
@@ -1081,6 +1105,8 @@ class ClimateGraphCard extends HTMLElement {
           { name: "target_style", selector: { select: { mode: "dropdown", options: [{ value: "buttons", label: "Buttons" }, { value: "stacked", label: "Stacked" }] } } },
           { name: "mode_style", selector: { select: { mode: "dropdown", options: [{ value: "compact", label: "Icons" }, { value: "labeled", label: "Icons and names" }] } } },
           { name: "mode_active", selector: { select: { mode: "dropdown", options: [{ value: "tint", label: "Tinted" }, { value: "solid", label: "Filled" }] } } },
+          { name: "mode_labels", selector: { object: {} } },
+          { name: "mode_icons", selector: { object: {} } },
         ]),
         group("graph", "Graph", "mdi:chart-line", [
           num("hours_to_show", 1, 168),

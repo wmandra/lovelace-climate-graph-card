@@ -12,6 +12,8 @@ Set these in a theme (under the theme's name in `themes.yaml`) or with card-mod.
 | `--climate-graph-card-label-size` | `--ha-font-size-s` | Font size of the labels and the state in the tile header, and of the state on extra buttons. |
 | `--climate-graph-card-header-text-size` | `--ha-font-size-l` | Font size of the text header (`header_style: text`). |
 | `--climate-graph-card-target-size` | `--ha-font-size-m` (`--ha-font-size-3xl` when stacked) | Font size of the target temperature. |
+| `--climate-graph-card-unit-size` | `--ha-font-size-l` | Font size of the unit (°F) next to the stacked target value. |
+| `--climate-graph-card-chevron-size` | `--ha-space-6` | Size of the chevrons on the stacked target. |
 | `--climate-graph-card-mode-label-size` | `--ha-font-size-m` | Font size of the mode names (`mode_style: labeled`). |
 | `--climate-graph-card-button-text-size` | `--ha-font-size-m` | Font size of the names on extra buttons. |
 
