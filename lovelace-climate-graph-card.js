@@ -123,6 +123,19 @@ const MODE_FALLBACK = {
 };
 const modeVar = (m) =>
   `var(--climate-graph-card-mode-${m.replace(/_/g, "-")}-color, var(--state-climate-${m}-color, ${MODE_FALLBACK[m] || "var(--primary-color)"}))`;
+// Icon color of a toggle, in the order Home Assistant looks up state colors: domain + device class + state, domain
+// + state, domain active/inactive, then the global active/inactive. A card variable comes first.
+function stateIconColor(domain, st, on) {
+  const state = st ? st.state : on ? "on" : "off";
+  const dc = st && st.attributes && st.attributes.device_class;
+  const kind = on ? "active" : "inactive";
+  const own = on ? "--climate-graph-card-toggle-icon-on-color" : "--climate-graph-card-toggle-icon-color";
+  const names = [own];
+  if (dc) names.push(`--state-${domain}-${dc}-${state}-color`);
+  names.push(`--state-${domain}-${state}-color`, `--state-${domain}-${kind}-color`, `--state-${kind}-color`);
+  return names.reduceRight((acc, n) => (acc ? `var(${n},${acc})` : `var(${n})`), "");
+}
+
 const PRESETS = {
   thermostat: { header_style: "text", target_style: "stacked", mode_style: "labeled", mode_active: "solid" },
 };
@@ -426,9 +439,7 @@ class ClimateGraphCard extends HTMLElement {
         .top>.toggles{flex:0 0 auto;margin-left:auto}
         .top:not(:last-child){margin-bottom:var(--ha-space-3,12px)}
         .toggles{display:flex;flex-direction:column;gap:var(--ha-space-2,8px);padding:var(--ha-space-3,12px) var(--ha-space-4,16px) var(--ha-space-3,12px) var(--ha-space-2,8px)}
-        .tog{display:flex;align-items:center;gap:var(--ha-space-3,12px);--mdc-icon-size:24px;
-          color:var(--climate-graph-card-toggle-icon-color,var(--state-inactive-color,var(--cgc-text2)))}
-        .tog.on{color:var(--climate-graph-card-toggle-icon-on-color,var(--state-switch-active-color,var(--state-active-color,var(--primary-color))))}
+        .tog{display:flex;align-items:center;gap:var(--ha-space-3,12px);--mdc-icon-size:24px;color:var(--cgc-ico)}
         .sw{position:relative;box-sizing:border-box;flex:none;width:var(--cgc-sw-w);height:var(--cgc-sw-h);border-radius:var(--ha-border-radius-pill,9999px);
           border:var(--ha-border-width-s,1px) solid var(--climate-graph-card-switch-border-color,var(--ha-switch-border-color,var(--ha-color-border-neutral-normal,rgba(127,127,127,.5))));
           background:var(--climate-graph-card-switch-track-color,var(--ha-switch-background-color,var(--ha-color-fill-disabled-quiet-resting,rgba(127,127,127,.35))));transition:background-color .2s,border-color .2s}
@@ -790,7 +801,10 @@ class ClimateGraphCard extends HTMLElement {
       const dead = !st || st.state === "unavailable";
       b.classList.toggle("on", on);
       b.style.setProperty("--c", "var(--cgc-active)");
-      if (toggle) b.setAttribute("aria-checked", on ? "true" : "false");
+      if (toggle) {
+        b.setAttribute("aria-checked", on ? "true" : "false");
+        b.style.setProperty("--cgc-ico", stateIconColor(domain, st, on));
+      }
       b.disabled = dead && !it.tap_action;
       const ic = b.querySelector("ha-icon");
       if (ic.getAttribute("icon") !== icon) ic.setAttribute("icon", icon);

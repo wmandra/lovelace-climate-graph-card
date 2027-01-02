@@ -59,8 +59,8 @@ For `control_entities` items with `style: toggle`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `--climate-graph-card-toggle-icon-color` | `--state-inactive-color` | Icon color while the entity is off. |
-| `--climate-graph-card-toggle-icon-on-color` | `--state-switch-active-color`, then `--state-active-color` | Icon color while the entity is on. |
+| `--climate-graph-card-toggle-icon-color` | HA's state color lookup, off | Icon color while the entity is off. Falls back to `--state-{domain}-{device_class}-{state}-color`, `--state-{domain}-{state}-color`, `--state-{domain}-inactive-color`, then `--state-inactive-color`. |
+| `--climate-graph-card-toggle-icon-on-color` | HA's state color lookup, on | Icon color while the entity is on. Falls back to `--state-{domain}-{device_class}-on-color`, `--state-{domain}-on-color`, `--state-{domain}-active-color`, then `--state-active-color`. |
 | `--climate-graph-card-switch-width` | `--ha-switch-width` | Switch width. |
 | `--climate-graph-card-switch-height` | `--ha-switch-size` | Switch height. |
 | `--climate-graph-card-switch-thumb-size` | `--ha-switch-thumb-size` | Knob size. |

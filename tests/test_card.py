@@ -335,13 +335,18 @@ EVALUATE4 = """async()=>{
     await new Promise(r=>setTimeout(r,350));
     const ha=[cs(sw(tg[0]),'backgroundColor'),cs(sw(tg[0]),'borderTopColor'),cs(kb(tg[0]),'backgroundColor'),cs(sw(tg[1]),'backgroundColor'),cs(sw(tg[1]),'borderTopColor'),cs(kb(tg[1]),'backgroundColor'),
       cs(sw(tg[0]),'width'),cs(sw(tg[0]),'height'),cs(kb(tg[0]),'width'),cs(tg[0],'color'),cs(tg[1],'color')];
+    set({'--state-switch-on-color':'rgb(11, 11, 11)','--state-switch-off-color':'rgb(12, 12, 12)'});
+    await new Promise(r=>setTimeout(r,350));
+    const dom=[cs(tg[0],'color'),cs(tg[1],'color')];
+    R.removeProperty('--state-switch-on-color');R.removeProperty('--state-switch-off-color');
+    await new Promise(r=>setTimeout(r,350));
     set({'--climate-graph-card-switch-on-track-color':'rgb(9, 9, 9)','--climate-graph-card-toggle-icon-on-color':'rgb(10, 10, 10)','--climate-graph-card-switch-thumb-size':'14px'});
     await new Promise(r=>setTimeout(r,350));
     const own=[cs(sw(tg[1]),'backgroundColor'),cs(tg[1],'color'),cs(kb(tg[1]),'width')];
     // the on knob sits at the right end, the off knob at the left, both inside the track
     const pos=[0,1].map(i=>{const a=sw(tg[i]).getBoundingClientRect(),b=kb(tg[i]).getBoundingClientRect();return [Math.round(b.left-a.left),Math.round(a.right-b.right)]});
     ['--ha-switch-background-color','--ha-switch-border-color','--ha-switch-thumb-background-color','--ha-switch-checked-background-color','--ha-switch-checked-border-color','--ha-switch-checked-thumb-background-color','--ha-switch-width','--ha-switch-size','--ha-switch-thumb-size','--state-inactive-color','--state-switch-active-color','--climate-graph-card-switch-on-track-color','--climate-graph-card-toggle-icon-on-color','--climate-graph-card-switch-thumb-size'].forEach(k=>R.removeProperty(k));
-    out.switch_ha=ha;out.switch_own=own;out.switch_pos=pos;
+    out.switch_dom=dom;out.switch_ha=ha;out.switch_own=own;out.switch_pos=pos;
   }
 
   // theme variables
@@ -442,6 +447,7 @@ def check4(r):
     eq("switch track: on uses the active color, off the neutral fill", r["switch_colors"][0] != r["switch_colors"][1], True)
     eq("toggles follow HA's ha-switch and state color variables (track, border, knob, size, icon off/on)", r["switch_ha"],
        ["rgb(1, 1, 1)", "rgb(2, 2, 2)", "rgb(3, 3, 3)", "rgb(4, 4, 4)", "rgb(5, 5, 5)", "rgb(6, 6, 6)", "60px", "30px", "20px", "rgb(7, 7, 7)", "rgb(8, 8, 8)"])
+    eq("toggle icon: the state-switch-on/off color beats the active/inactive one", r["switch_dom"], ["rgb(12, 12, 12)", "rgb(11, 11, 11)"])
     eq("toggles: a card variable beats the HA one", r["switch_own"], ["rgb(9, 9, 9)", "rgb(10, 10, 10)", "14px"])
     eq("toggle knob: same gap to both ends, off left and on right", [r["switch_pos"][0][0] == r["switch_pos"][1][1], r["switch_pos"][0][0] > 0], [True, True])
     eq("theme variables: mode color, active text, button background, radius, height, label size, target size, header text size, text colors",
