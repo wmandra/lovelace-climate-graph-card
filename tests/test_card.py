@@ -103,6 +103,22 @@ EVALUATE2 = """async()=>{
   e.hass={...hass,states:{...hass.states,'climate.main':S('unavailable',{})}};out.unavailable=q(e,'.st')[0].textContent;
   e.hass={...hass,states:{}};out.missing=q(e,'.st')[0].textContent;
 
+  {
+    const w=await mk({entity:'climate.main',show_state_when_off:true});
+    const txt=()=>[q(w,'.p')[0].textContent,q(w,'.n')[0].textContent,q(w,'.st').length];
+    const heat=txt();
+    w.hass={...hass,states:{...hass.states,'climate.main':S('off',attrs)}};const off=txt();
+    w.hass={...hass,states:{...hass.states,'climate.main':S('heat',attrs)}};const back=txt();
+    const b=await mk({entity:'climate.main',show_state:true,show_state_when_off:true});
+    b.hass={...hass,states:{...hass.states,'climate.main':S('off',attrs)}};
+    const both=[q(b,'.p')[0].textContent,getComputedStyle(q(b,'.st')[0]).display,q(b,'.st')[0].textContent];
+    const t=await mk({entity:'climate.main',show_state_when_off:true,style:'thermostat',secondary_temperature_entity:'sensor.out'});
+    t.hass={...hass,states:{...hass.states,'climate.main':S('off',attrs)}};
+    const two=q(t,'.p').map(x=>x.textContent);
+    const d=await mk({entity:'climate.main'});d.hass={...hass,states:{...hass.states,'climate.main':S('off',attrs)}};
+    out.when_off={heat,off,back,both,two,dflt:q(d,'.p')[0].textContent};
+  }
+
   e=await mk({entity:'climate.main',show_state:true,primary_name:''});
   out.empty_name={nameHidden:getComputedStyle(q(e,'.n')[0]).display==='none',st:q(e,'.st')[0].textContent,
     stBelowTemp:q(e,'.info')[0].getBoundingClientRect().height};
@@ -520,6 +536,9 @@ def check(res, errs, res2):
     eq("no animation when disabled", res["anim_off"], [])
     eq("animation duration", res["anim_slow"], ["0", "2"])
     eq("page errors", errs, [])
+    eq("show_state_when_off: Off replaces the temperature while off, the name stays, no duplicate state line, off by default",
+       [res2["when_off"]["heat"], res2["when_off"]["off"], res2["when_off"]["back"], res2["when_off"]["both"], res2["when_off"]["two"][1] != "Off", res2["when_off"]["dflt"] != "Off"],
+       [[res2["when_off"]["heat"][0], "Indoor", 0], ["Off", "Indoor", 0], [res2["when_off"]["heat"][0], "Indoor", 0], ["Off", "none", ""], True, True])
     eq("show_state is off by default", res2["default_state"], 0)
     eq("empty name keeps its line without show_state", res2["default_empty_name_shown"], True)
     eq("temperature control on by default", res2["default_temp_control"], [1, 2])
@@ -536,7 +555,7 @@ def check(res, errs, res2):
     eq("editor top fields", res2["top"], ["entity", "primary_temperature_entity", "secondary_temperature_entity", "primary_name", "secondary_name"])
     eq("editor groups", res2["groups"], [
         ["content", "Content", True, ["primary_temperature_icon", "secondary_temperature_icon", "primary_temperature_icon_entity", "secondary_temperature_icon_entity"]],
-        ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_temperature_control", "show_units", "hvac_modes", "control_entities"]],
+        ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_state_when_off", "show_temperature_control", "show_units", "hvac_modes", "control_entities"]],
         ["layout", "Layout", True, ["style", "header_style", "target_style", "mode_style", "mode_active", "mode_labels", "mode_icons"]],
         ["graph", "Graph", True, ["hours_to_show", "points_per_hour", "update_interval", "separate_axes", "fill", "smoothing", "animate", "animation_duration"]],
         ["appearance", "Appearance", True, ["temperature_size", "transparent", "height", "line_width", "border_radius"]],

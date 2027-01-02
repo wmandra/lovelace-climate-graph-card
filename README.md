@@ -88,6 +88,7 @@ graph_tap_action:
 | `show_graph` | `true` | Show the history graph. |
 | `show_controls` | `true` | Show target temperature and HVAC mode controls. |
 | `show_state` | `false` | Show the climate entity's state (Heat, Off, ...) in the first tile, in the same style as the label. It goes under the label, or directly under the temperature when the label is empty (`primary_name: ''`). |
+| `show_state_when_off` | `false` | While the thermostat is off, the first tile shows its state (Off) in place of the temperature, for example `Shower: Off` in the text header. The temperature comes back when it is on. With `show_state` also on, the state is not shown twice. |
 | `show_units` | `true` | Show the unit after the temperatures in the header (`71.2 °F`). `false` shows `71.2`. |
 | `temperature_size` | `14` | Font size of the temperatures in the header: a number of pixels or a CSS length such as `1.5rem` or `calc(1rem + 2px)`. The labels, the state and the target temperature keep their size. A theme can set `--climate-graph-card-temperature-size` instead (see [THEME_VARIABLES.md](THEME_VARIABLES.md)); the option wins. |
 | `show_temperature_control` | `true` | Show the target temperature buttons. Set to `false` to keep only the HVAC mode buttons, which then use the full width. |

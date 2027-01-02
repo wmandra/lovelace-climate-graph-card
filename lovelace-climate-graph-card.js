@@ -32,6 +32,9 @@
 //   show_state: false                          # header: the climate entity's
 //                                              #   state (Heat, Off...) under the
 //                                              #   first temperature's label
+//   show_state_when_off: false                 # header: while the thermostat is off, the
+//                                              #   first tile shows its state (Off) in place
+//                                              #   of the temperature
 //   show_units: true                           # header: false shows 71.0, not 71.0 °F
 //   temperature_size: 14                       # header temperature font size: px or a
 //                                              #   CSS length (theme variable:
@@ -289,6 +292,7 @@ class ClimateGraphCard extends HTMLElement {
       show_controls: true,
       show_state: false,
       show_temperature_control: true,
+      show_state_when_off: false,
       show_units: true,
       primary_name: "Indoor",
       secondary_name: "Outdoor",
@@ -424,7 +428,7 @@ class ClimateGraphCard extends HTMLElement {
           color:var(--cgc-text)}
         .s{font-size:var(--climate-graph-card-label-size,var(--ha-font-size-s,12px));font-weight:var(--ha-font-weight-normal,400);letter-spacing:.4px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
           color:var(--cgc-text2)}
-        .has-state .n:empty{display:none}
+        .has-state .n:empty,.st:empty{display:none}
         .header.text{display:flex;flex-wrap:wrap;justify-content:center;column-gap:var(--ha-space-3,12px)}
         .header.text .shape{display:none}
         .header.text .tile{padding:var(--ha-space-3,12px) var(--ha-space-1,4px);gap:0}
@@ -679,6 +683,7 @@ class ClimateGraphCard extends HTMLElement {
           "mdi:thermometer",
         p: this._fmt(this._value(defs[0]), unit),
         s: c.primary_name,
+        swap: !!c.show_state_when_off && !!clim && clim.state === "off",
       },
     ];
     if (defs[1]) {
@@ -695,10 +700,10 @@ class ClimateGraphCard extends HTMLElement {
     tiles.forEach((el, i) => {
       const r = rows[i];
       if (!r) return;
-      el.querySelector(".p").textContent = r.p;
+      el.querySelector(".p").textContent = r.swap ? this._stateText(clim) : r.p;
       el.querySelector(".n").textContent = r.s;
       const st = el.querySelector(".st");
-      if (st) st.textContent = this._stateText(clim);
+      if (st) st.textContent = r.swap ? "" : this._stateText(clim);
       el.querySelector("ha-icon").setAttribute("icon", r.icon);
     });
   }
@@ -1011,6 +1016,7 @@ class ClimateGraphCard extends HTMLElement {
       show_graph: "Show the graph",
       show_controls: "Show the controls",
       show_state: "Show the thermostat state",
+      show_state_when_off: "Show the state instead of the temperature when off",
       show_temperature_control: "Show the target temperature buttons",
       show_units: "Show units",
       hvac_modes: "Mode buttons",
@@ -1054,6 +1060,7 @@ class ClimateGraphCard extends HTMLElement {
       primary_temperature_icon_entity: "Use this entity's own icon, such as a weather condition.",
       secondary_temperature_icon_entity: "Use this entity's own icon, such as a weather condition.",
       show_state: "Show Heat, Off and so on in the first tile.",
+      show_state_when_off: "While the thermostat is off, the first tile shows Off where the temperature would be.",
       show_temperature_control: "Off keeps only the mode buttons.",
       hvac_modes: "Which mode buttons to show. Leave empty for all the thermostat's modes. Use YAML to put them in a particular order.",
       control_entities: "YAML list: an entity id, or entity, name, icon, tap_action and style. Style toggle puts a switch at the right of the header instead of a button under the controls.",
@@ -1102,6 +1109,7 @@ class ClimateGraphCard extends HTMLElement {
           bool("show_graph"),
           bool("show_controls"),
           bool("show_state"),
+          bool("show_state_when_off"),
           bool("show_temperature_control"),
           bool("show_units"),
           {
