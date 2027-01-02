@@ -431,7 +431,7 @@ class ClimateGraphCard extends HTMLElement {
         .val{flex:1;text-align:center;font-size:var(--climate-graph-card-target-size,var(--ha-font-size-m,15px));font-weight:var(--ha-font-weight-medium,500);white-space:nowrap;color:var(--cgc-text)}
         .temp.stacked{height:auto;gap:var(--ha-space-4,16px);padding:var(--ha-space-2,8px) var(--ha-space-4,16px);justify-content:center}
         .temp.stacked .grp{flex:none;flex-direction:column;height:auto;background:none;border-radius:0;overflow:visible}
-        .temp.stacked .grp button{width:auto;height:var(--ha-space-8,32px);padding:0 var(--ha-space-4,16px)}
+        .temp.stacked .grp button{width:auto;height:var(--ha-space-8,32px);padding:0 var(--ha-space-4,16px);--mdc-icon-size:var(--climate-graph-card-chevron-size,var(--ha-space-6,24px))}
         .temp.stacked .val{flex:none;font-size:var(--climate-graph-card-target-size,var(--ha-font-size-3xl,28px));font-weight:var(--ha-font-weight-normal,400)}
         .modes button{flex:1;min-width:0;height:var(--climate-graph-card-mode-button-height,var(--ha-space-9,36px));border-radius:var(--cgc-radius);display:flex;align-items:center;
           justify-content:center;--mdc-icon-size:20px;color:var(--cgc-btn-text);
@@ -440,7 +440,7 @@ class ClimateGraphCard extends HTMLElement {
         .modes.solid button.on{color:var(--climate-graph-card-mode-active-text-color,var(--text-primary-color,#fff));background:var(--c)}
         .modes.labeled{height:auto}
         .modes.labeled button{height:var(--climate-graph-card-mode-button-height,var(--ha-space-12,48px));gap:var(--ha-space-2,8px);padding:0 var(--ha-space-2,8px);--mdc-icon-size:24px}
-        .lbl{font-size:var(--climate-graph-card-mode-label-size,var(--ha-font-size-m,14px));line-height:1.15;text-align:left;min-width:0;overflow-wrap:anywhere}
+        .lbl{font-size:var(--climate-graph-card-mode-label-size,var(--ha-font-size-m,14px));line-height:1.15;text-align:left;min-width:0;overflow-wrap:break-word}
         .extras{display:grid;gap:10px;padding:0 10px 12px}
         .ext{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:var(--climate-graph-card-button-height,var(--ha-space-9,36px));padding:0 10px;
           border-radius:var(--cgc-radius);color:var(--cgc-btn-text);
@@ -736,7 +736,7 @@ class ClimateGraphCard extends HTMLElement {
         (m) => `<button data-mode="${esc(m)}" class="${clim.state === m ? "on" : ""}" aria-label="${esc(m)}"
           style="--c:${this._modeColor(m)}" ${off ? "disabled" : ""}>
           <ha-icon icon="${HVAC_ICONS[m] || "mdi:thermostat"}"></ha-icon>${
-            c.mode_style === "labeled" ? `<span class="lbl">${esc(this._modeLabel(m))}</span>` : ""
+            c.mode_style === "labeled" ? `<span class="lbl">${esc(this._modeLabel(m)).replace(/\//g, "/<wbr>")}</span>` : ""
           }</button>`
       )
       .join("");

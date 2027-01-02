@@ -296,6 +296,13 @@ EVALUATE4 = """async()=>{
   out.labeled_localized=(await mk({entity:'climate.main',mode_style:'labeled'},{...hass,states:{...hass.states,'climate.main':S('heat_cool',a2)}})).shadowRoot.querySelectorAll('.lbl').length;
   e=await mk({entity:'climate.main',mode_style:'labeled'});
   out.labels=q(e,'.lbl').map(x=>x.textContent);
+  // a long name wraps at the slash, never inside a word
+  const nar=await mk({entity:'climate.main',mode_style:'labeled',hvac_modes:['off','heat','cool','heat_cool']},{...hass,states:{...hass.states,'climate.main':S('heat',attrs)}});
+  nar.parentNode.style.width='440px';await new Promise(r=>setTimeout(r,60));
+  const hc=q(nar,'.lbl').find(x=>x.textContent==='Heat/Cool');
+  out.label_wrap=[hc.innerHTML,(()=>{const r=document.createRange();r.selectNodeContents(hc);return r.getClientRects().length>=2})(),(()=>{const w=hc.getBoundingClientRect().width;return hc.scrollWidth<=Math.ceil(w)})()];
+  nar.parentNode.style.width='';
+  out.chevron=cs(q(await mk({entity:'climate.main',target_style:'stacked'}),'.temp button')[0].querySelector('ha-icon'),'width');
 
   // toggles
   e=await mk({entity:'climate.main',show_graph:false,show_temperature_control:false,hvac_modes:['heat','off'],control_entities:[{entity:'switch.main',icon:'mdi:shower-head',style:'toggle'},{entity:'switch.rain',style:'toggle'}]});
@@ -394,6 +401,7 @@ def check4(r):
     eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
     eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])
     eq("bad styles are errors", r["errors"], ["error"] * 6)
+    eq("a long mode name breaks after the slash and stays inside its button", r["label_wrap"], ["Heat/<wbr>Cool", True, True])
     eq("toggles do not add an extras row", r["rows"], 2)
     return failures
 
