@@ -39,6 +39,8 @@
 //   temperature_size: 14                       # header temperature font size: px or a
 //                                              #   CSS length (theme variable:
 //                                              #   --climate-graph-card-temperature-size)
+//   temperature_step: 0.5                      # size of one + / - press. Default: the
+//                                              #   entity's target_temp_step, else 1 °F / 0.5 °C
 //   show_temperature_control: true             # controls: the target temperature
 //                                              #   buttons; false keeps only the
 //                                              #   mode buttons
@@ -234,6 +236,7 @@ class ClimateGraphCard extends HTMLElement {
     this._drawn = false;
     this._animated = false;
     this._pending = null;
+    this._sent = null;
     this._timer = null;
   }
 
@@ -252,6 +255,9 @@ class ClimateGraphCard extends HTMLElement {
       return color ? null : toBands(fallback);
     };
     tempSize(config.temperature_size);
+    if (config.temperature_step !== undefined && config.temperature_step !== null && !(num(config.temperature_step) > 0)) {
+      throw new Error("temperature_step must be a number above 0, for example 0.5");
+    }
     if (config.style !== undefined && config.style !== "default" && !PRESETS[config.style]) {
       throw new Error(`style must be one of: default, ${Object.keys(PRESETS).join(", ")}`);
     }
@@ -292,6 +298,7 @@ class ClimateGraphCard extends HTMLElement {
       show_controls: true,
       show_state: false,
       show_temperature_control: true,
+      temperature_step: null,
       show_state_when_off: false,
       show_units: true,
       primary_name: "Indoor",
@@ -323,6 +330,7 @@ class ClimateGraphCard extends HTMLElement {
     this._drawn = false;
     this._animated = false;
     this._pending = null;
+    this._sent = null;
     this._seen = [];
     this._build();
     if (this._hass) this.hass = this._hass;
@@ -571,13 +579,12 @@ class ClimateGraphCard extends HTMLElement {
     const clim = this._clim();
     if (!b || b.disabled || !clim) return;
     const a = clim.attributes;
-    const step = num(a.target_temp_step) || (this._unit() === "°F" ? 1 : 0.5);
+    const step = this._step(a);
     const lo = Number.isFinite(num(a.min_temp)) ? num(a.min_temp) : -Infinity;
     const hi = Number.isFinite(num(a.max_temp)) ? num(a.max_temp) : Infinity;
-    const cur = this._targets(clim);
     const which = b.dataset.which;
     const dir = b.dataset.dir === "inc" ? 1 : -1;
-    const next = { ...cur, ...(this._pending || {}) };
+    const next = this._setpoints(clim);
     let v = next[which] + dir * step;
     v = Math.round(v / step) * step;
     v = Math.min(hi, Math.max(lo, v));
@@ -591,6 +598,13 @@ class ClimateGraphCard extends HTMLElement {
       const p = this._pending;
       this._pending = null;
       if (!p) return;
+      // Keep showing what was sent until the entity reports it (or 10 s pass), so the value does not jump back to the old setpoint while the device answers.
+      this._sent = p;
+      clearTimeout(this._sentTimer);
+      this._sentTimer = setTimeout(() => {
+        this._sent = null;
+        this._renderControls();
+      }, 10000);
       const data = { entity_id: this._config.entity };
       if (p.temp !== undefined) data.temperature = p.temp;
       if (p.low !== undefined) data.target_temp_low = p.low;
@@ -612,6 +626,25 @@ class ClimateGraphCard extends HTMLElement {
       (this._hass.config && this._hass.config.unit_system && this._hass.config.unit_system.temperature) ||
       "°F"
     );
+  }
+
+  _step(a) {
+    return num(this._config.temperature_step) || num(a.target_temp_step) || (this._unit() === "°F" ? 1 : 0.5);
+  }
+
+  // What the entity reports, overlaid with a press still waiting to be sent and with the last value sent until the
+  // entity reports it.
+  _setpoints(clim) {
+    const own = this._targets(clim);
+    if (this._sent && !this._pending) {
+      const keys = Object.keys(this._sent).filter((k) => k in own);
+      const same = keys.every((k) => Math.abs(own[k] - this._sent[k]) < 1e-6);
+      if (same) {
+        this._sent = null;
+        clearTimeout(this._sentTimer);
+      }
+    }
+    return { ...own, ...(this._sent || {}), ...(this._pending || {}) };
   }
 
   _targets(clim) {
@@ -753,7 +786,7 @@ class ClimateGraphCard extends HTMLElement {
     const a = clim.attributes;
     const off = clim.state === "unavailable" || clim.state === "unknown";
     const feat = Number(a.supported_features) || 0;
-    const tgt = { ...this._targets(clim), ...(this._pending || {}) };
+    const tgt = this._setpoints(clim);
     const stacked = !!temp && temp.classList.contains("stacked");
     const unit = this._unit();
     const unitless = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "—");
@@ -1018,6 +1051,7 @@ class ClimateGraphCard extends HTMLElement {
       show_state: "Show the thermostat state",
       show_state_when_off: "Show the state instead of the temperature when off",
       show_temperature_control: "Show the target temperature buttons",
+      temperature_step: "Step size",
       show_units: "Show units",
       hvac_modes: "Mode buttons",
       control_entities: "Extra buttons and toggles",
@@ -1062,6 +1096,7 @@ class ClimateGraphCard extends HTMLElement {
       show_state: "Show Heat, Off and so on in the first tile.",
       show_state_when_off: "While the thermostat is off, the first tile shows Off where the temperature would be.",
       show_temperature_control: "Off keeps only the mode buttons.",
+      temperature_step: "Size of one press of + or -. Default: the entity's own step, else 1 °F or 0.5 °C.",
       hvac_modes: "Which mode buttons to show. Leave empty for all the thermostat's modes. Use YAML to put them in a particular order.",
       control_entities: "YAML list: an entity id, or entity, name, icon, tap_action and style. Style toggle puts a switch at the right of the header instead of a button under the controls.",
       style: "Thermostat turns on the four options below. Each one can still be changed.",
@@ -1111,6 +1146,7 @@ class ClimateGraphCard extends HTMLElement {
           bool("show_state"),
           bool("show_state_when_off"),
           bool("show_temperature_control"),
+          num("temperature_step", 0.1, 10, { step: 0.1 }),
           bool("show_units"),
           {
             name: "hvac_modes",

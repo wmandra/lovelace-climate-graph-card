@@ -297,6 +297,31 @@ EVALUATE4 = """async()=>{
   // the buttons still set the temperature
   q(e,'.temp button[data-dir=inc]')[0].click();await new Promise(r=>setTimeout(r,1150));
   out.stacked_service=svc[svc.length-1];
+  // the shown value is the setpoint: it stays on the value sent until the entity reports it, and never jumps back
+  {
+    const w=await mk({entity:'climate.main',temperature_step:2});
+    const val=()=>q(w,'.temp .val')[0].textContent;
+    const shown=[val()];
+    q(w,'.temp button[data-dir=inc]')[0].click();shown.push(val());
+    await new Promise(r=>setTimeout(r,1250));
+    const after=val(),sent=svc[svc.length-1];
+    w.hass={...hass};const sameEntity=val();
+    w.hass={...hass,states:{...hass.states,'climate.main':S('heat',{...attrs,temperature:70})}};
+    const reported=val();
+    w.hass={...hass,states:{...hass.states,'climate.main':S('heat',{...attrs,temperature:66})}};
+    const later=val();
+    const d=await mk({entity:'climate.main'});
+    q(d,'.temp button[data-dir=dec]')[0].click();
+    const dflt=q(d,'.temp .val')[0].textContent;
+    const ent=await mk({entity:'climate.main'},{...hass,states:{...hass.states,'climate.main':S('heat',{...attrs,target_temp_step:5})}});
+    q(ent,'.temp button[data-dir=inc]')[0].click();
+    const entStep=q(ent,'.temp .val')[0].textContent;
+    const own=await mk({entity:'climate.main',temperature_step:0.5},{...hass,states:{...hass.states,'climate.main':S('heat',{...attrs,target_temp_step:5})}});
+    q(own,'.temp button[data-dir=inc]')[0].click();
+    const ownStep=q(own,'.temp .val')[0].textContent;
+    out.setpoint={shown,after,sent,sameEntity,reported,later,dflt,entStep,ownStep};
+  }
+  // options override the preset
   // options override the preset
   e=await mk({entity:'climate.main',style:'thermostat',mode_active:'tint',header_style:'tiles'});
   out.override=[q(e,'.header.text').length,q(e,'.modes.solid').length,q(e,'.modes.labeled').length];
@@ -430,7 +455,7 @@ EVALUATE4 = """async()=>{
 
   // validation
   out.errors=[await err({entity:'climate.main',style:'nope'}),await err({entity:'climate.main',header_style:'x'}),await err({entity:'climate.main',target_style:'x'}),
-    await err({entity:'climate.main',mode_style:'x'}),await err({entity:'climate.main',mode_active:'x'}),await err({entity:'climate.main',control_entities:[{entity:'switch.a',style:'x'}]})].map(m=>m==='ok'?'no error':'error');
+    await err({entity:'climate.main',mode_style:'x'}),await err({entity:'climate.main',mode_active:'x'}),await err({entity:'climate.main',control_entities:[{entity:'switch.a',style:'x'}]}),await err({entity:'climate.main',temperature_step:0}),await err({entity:'climate.main',temperature_step:'x'})].map(m=>m==='ok'?'no error':'error');
   // size counts
   const gs=(await mk({entity:'climate.main',show_graph:false,control_entities:[{entity:'switch.main',style:'toggle'}]})).getGridOptions().rows;
   out.rows=gs;
@@ -448,6 +473,8 @@ def check4(r):
     eq("preset: target value with one decimal and the unit", r["preset"]["val"], ["68.0\u00b0F"])
     eq("preset: the icon is hidden in the text header and names end in a colon", [r["preset"]["shape"], r["preset"]["names"], r["preset"]["vals"]], ["none", ['":"', '":"'], ["69.0 \u00b0F", "34.0 \u00b0F"]])
     eq("solid: active mode fills with its color, others keep the height", r["solid_active"], ["rgb(255, 111, 34)", "rgb(255, 255, 255)", "48px"])
+    eq("the shown number is the setpoint: the value sent stays until the entity reports it, then the entity wins; step option beats the entity step",
+       r["setpoint"], {"shown": ["68", "70"], "after": "70", "sent": ["climate", "set_temperature", {"entity_id": "climate.main", "temperature": 70}], "sameEntity": "70", "reported": "70", "later": "66", "dflt": "67", "entStep": "75", "ownStep": "68.5"})
     eq("stacked: up chevron, value, down chevron", r["stacked_order"], ["inc", "val", "dec"])
     eq("stacked buttons still set the temperature", r["stacked_service"], ["climate", "set_temperature", {"entity_id": "climate.main", "temperature": 69}])
     eq("options override the preset", r["override"], [0, 0, 1])
@@ -478,7 +505,7 @@ def check4(r):
     eq("transparent stays transparent", r["transparent"], "rgba(0, 0, 0, 0)")
     eq("graph radius: the variable, and the option wins", r["graph_radius"], ["3px", "9px"])
     eq("graph radius default keeps the square top and rounded bottom", r["graph_radius_default"], ["0px", "25px"])
-    eq("bad styles are errors", r["errors"], ["error"] * 6)
+    eq("bad styles are errors", r["errors"], ["error"] * 8)
     eq("mode_labels replace the names, others keep HA's", r["mode_labels"], ["Auto", "Heat", "Cool", "Away"])
     eq("bad mode_labels are errors", r["mode_labels_err"], "mode_labels must map an HVAC mode to text, for example heat_cool: Auto|mode_labels must map an HVAC mode to text, for example heat_cool: Auto")
     eq("target unit is smaller than the value, and has its own variable", [r["unit"], r["unit_var"]], [["16px", "28px", "68.0\u00b0F"], "11px"])
@@ -555,7 +582,7 @@ def check(res, errs, res2):
     eq("editor top fields", res2["top"], ["entity", "primary_temperature_entity", "secondary_temperature_entity", "primary_name", "secondary_name"])
     eq("editor groups", res2["groups"], [
         ["content", "Content", True, ["primary_temperature_icon", "secondary_temperature_icon", "primary_temperature_icon_entity", "secondary_temperature_icon_entity"]],
-        ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_state_when_off", "show_temperature_control", "show_units", "hvac_modes", "control_entities"]],
+        ["features", "Features", True, ["show_header", "show_graph", "show_controls", "show_state", "show_state_when_off", "show_temperature_control", "temperature_step", "show_units", "hvac_modes", "control_entities"]],
         ["layout", "Layout", True, ["style", "header_style", "target_style", "mode_style", "mode_active", "mode_labels", "mode_icons"]],
         ["graph", "Graph", True, ["hours_to_show", "points_per_hour", "update_interval", "separate_axes", "fill", "smoothing", "animate", "animation_duration"]],
         ["appearance", "Appearance", True, ["temperature_size", "transparent", "height", "line_width", "border_radius"]],
